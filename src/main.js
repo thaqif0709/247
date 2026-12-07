@@ -238,7 +238,9 @@ function updateLook() {
   looking = hits.length ? interactables.find((i) => i.mesh === hits[0].object) : null;
   const el = $('prompt');
   const awake = g.crashT <= 0 && g.micro <= 0 && !g.fade && !g.transit;
-  if (looking && awake) {
+  const focusing = keys.Focus || keys.Space;   // zoomed in on a mirror or sign: keep the view clear
+  if (focusing) el.hidden = true;
+  else if (looking && awake) {
     el.innerHTML = `<b>${looking.use ? `[${looking.key}]` : looking.key}</b> ${looking.label()}${looking.use && looking.key !== 'E' ? ' <i>or E / click</i>' : ''}`;
     el.hidden = false;
   } else if (g.pullIn && awake && g.speed < 4) {
