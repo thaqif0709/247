@@ -63,7 +63,16 @@
     #card header { background: #9a2a1e; color: #e8e2d0; padding: 10px 18px; font-family: "Press Start 2P", monospace; font-size: clamp(9px, 1vw, 13px); }
     #card ol { margin: 18px 0 8px; padding-left: 64px; }
     #card p { margin: 0 24px; font-size: 0.7em; opacity: 0.7; }
-    #card[hidden], #prompt[hidden] { display: none; }
+    #card[hidden], #prompt[hidden], #scanner[hidden] { display: none; }
+    /* Handheld scanner readout, shown when a parcel is delivered. */
+    #scanner {
+      position: fixed; right: 5vw; bottom: 18vh; min-width: 260px; padding: 0 0 12px; background: var(--ink); color: var(--paper);
+      box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--mid), 10px 10px 0 6px color-mix(in srgb, var(--ink) 70%, transparent);
+      font-size: clamp(8px, 0.85vw, 11px); line-height: 2; pointer-events: none; transform: rotate(-2deg);
+    }
+    #scanner header { background: var(--mid); color: var(--paper); padding: 6px 12px; margin-bottom: 8px; font-size: 0.8em; }
+    #scan-text { padding: 0 14px; white-space: pre; }
+    #scan-text b { color: var(--accent); font-weight: normal; }
     /* Cab status and controls, bottom left. */
     #hud {
       position: fixed; left: 16px; bottom: 16px; padding: 10px 12px; display: grid; grid-template-columns: auto auto auto; gap: 7px 10px;
@@ -73,7 +82,8 @@
     #hud[hidden] { display: none; }
     #hud .lamp { width: 8px; height: 8px; background: var(--mid); }
     #hud .on .lamp { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
-    #hud .row { display: contents; }
+    #hud .set, #hud .row { display: contents; }
+    #hud .set[hidden] { display: none; }
     #hud .row.on > * { opacity: 1; }
     #hud .row:not(.on) > * { opacity: 0.5; }
     #hud b { color: var(--accent); font-weight: normal; text-align: right; }
@@ -91,17 +101,29 @@
   <div id="dot"></div>
   <div id="prompt" hidden></div>
   <div id="hud" hidden>
-    <div class="row" id="hud-beam"><span class="lamp"></span><span>High beam</span><b>H</b></div>
-    <div class="row" id="hud-wipers"><span class="lamp"></span><span>Wipers</span><b>F</b></div>
-    <div class="row" id="hud-radio"><span class="lamp"></span><span>Radio</span><b>R</b></div>
-    <div class="row" id="hud-window"><span class="lamp"></span><span>Window</span><b>Q</b></div>
-    <div class="row on" id="hud-coffee"><span class="lamp"></span><span id="hud-cups">Coffee 3</span><b>C</b></div>
-    <hr>
-    <span></span><span class="ctl"><span>Drive / brake</span><b>W S</b></span>
-    <span></span><span class="ctl"><span>Steer</span><b>A D</b></span>
-    <span></span><span class="ctl"><span>Use</span><b>E</b></span>
-    <span></span><span class="ctl"><span>Focus</span><b>Space</b></span>
+    <div class="set" id="hud-cab">
+      <div class="row" id="hud-beam"><span class="lamp"></span><span>High beam</span><b>H</b></div>
+      <div class="row" id="hud-wipers"><span class="lamp"></span><span>Wipers</span><b>F</b></div>
+      <div class="row" id="hud-radio"><span class="lamp"></span><span>Radio</span><b>R</b></div>
+      <div class="row" id="hud-window"><span class="lamp"></span><span>Window</span><b>Q</b></div>
+      <div class="row on" id="hud-coffee"><span class="lamp"></span><span id="hud-cups">Coffee 3</span><b>C</b></div>
+      <hr>
+      <span></span><span class="ctl"><span>Drive / brake</span><b>W S</b></span>
+      <span></span><span class="ctl"><span>Steer</span><b>A D</b></span>
+      <span></span><span class="ctl"><span>Use</span><b>E</b></span>
+      <span></span><span class="ctl"><span>Focus</span><b>Space</b></span>
+    </div>
+    <div class="set" id="hud-foot" hidden>
+      <div class="row on" id="hud-torch"><span class="lamp"></span><span>Torch</span><b>T</b></div>
+      <div class="row" id="hud-parcel"><span class="lamp"></span><span id="hud-task">Parcel</span><b></b></div>
+      <hr>
+      <span></span><span class="ctl"><span>Walk</span><b>W A S D</b></span>
+      <span></span><span class="ctl"><span>Look</span><b>Mouse</b></span>
+      <span></span><span class="ctl"><span>Use</span><b>E</b></span>
+      <span></span><span class="ctl"><span>Focus</span><b>Space</b></span>
+    </div>
   </div>
+  <div id="scanner" hidden><header>HALLOWAY FREIGHT &middot; SCAN</header><div id="scan-text"></div></div>
   <div id="card" hidden>
     <header>HALLOWAY FREIGHT · DRIVER RULES</header>
     <ol>
@@ -115,7 +137,7 @@
 
   <div id="start" class="screen">
     <div class="title">2:47</div>
-    <div class="sub">Night 1: The Route &middot; driving prototype</div>
+    <div class="sub">Night 1: The Route &middot; driving &amp; first drop</div>
     <div class="controls">
       <b>W / S</b><span>accelerate / brake</span>
       <b>A / D</b><span>steer (hold gently)</span>
@@ -127,6 +149,7 @@
       <b>R</b><span>radio</span>
       <b>Q</b><span>window</span>
       <b>C</b><span>coffee</span>
+      <b>On foot</b><span>W A S D walk &middot; E use &middot; T torch</span>
       <b>P</b><span>change palette</span>
     </div>
     <div class="blink">Click to start</div>

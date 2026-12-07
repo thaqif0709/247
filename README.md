@@ -2,7 +2,7 @@
 
 A first-person, story-driven horror game about a night-shift lorry driver on Route 9. It runs in the browser with [Three.js](https://threejs.org) and uses a dithered pixel-art look.
 
-This is the **Night 1 driving prototype**. It includes the dark looping road, the right-hand-drive cab, rain and wipers, side mirrors, fatigue, rare oncoming traffic, Marge on the radio, the 2:47 clock glitch, and June's first appearance, which only shows in a mirror.
+This is the **Night 1 prototype**. It includes the dark looping road, the right-hand-drive cab, rain and wipers, side mirrors, fatigue, rare oncoming traffic, Marge on the radio, the 2:47 clock glitch, June's first appearance, which only shows in a mirror, and the first delivery stop, where you get out and walk a parcel to the door.
 
 Story and design doc: [2:47 — Story Draft](https://claude.ai/artifact/QBPSYGaBjij5VXiriiqLba)
 
@@ -26,7 +26,7 @@ To share it online, turn on GitHub Pages for this repo (Settings → Pages → d
 | A / D | Steer (hold gently; the wheel self-centres) |
 | Mouse | Look around and check the mirrors |
 | Right mouse / Space | Focus (zoom in) |
-| E / Left click | Use whatever you're looking at (a prompt shows its key) |
+| E / Left click | Use whatever you're looking at (a prompt shows its key); get out of the cab when parked at a drop |
 | F | Wipers |
 | H | High beams |
 | R | Radio |
@@ -35,17 +35,31 @@ To share it online, turn on GitHub Pages for this repo (Settings → Pages → d
 | P | Switch palette: teal, sepia, ink & cream |
 | ` | Debug readout |
 
+On foot, at a delivery stop:
+
+| Key | Action |
+| --- | --- |
+| W A S D | Walk |
+| Mouse | Look |
+| E / Left click | Use what you're standing at: take parcel, scan & deliver, get in |
+| T | Torch on / off |
+| Right mouse / Space | Focus (zoom in) |
+
+The cab's switches (F, H, R, Q, C) do nothing while you're out of the cab.
+
 ## How it works
 
 | File | What it does |
 | --- | --- |
-| `src/main.js` | Game loop: driving, fatigue, crashes, June, rendering |
-| `src/road.js` | Endless Route 9 built from recycled 120 m chunks: road, trees, reflector posts, kilometre markers |
+| `src/main.js` | Game loop: driving, fatigue, crashes, June, delivery stops, rendering |
+| `src/road.js` | Endless Route 9 built from recycled 120 m chunks: road, trees, reflector posts, kilometre markers; keeps a place's plot clear |
+| `src/places.js` | Delivery places beside the road, one per night's drop: built when near, disposed when left behind. Night 1 is Lim's Sundry Store at KM 116.2 |
+| `src/onfoot.js` | Ray on foot: first-person walker with collisions, head-bob, a torch in his right hand and a parcel under his left arm |
 | `src/lorry.js` | Right-hand-drive cab, mirrors (live render targets), wipers that clear rain painted on the windscreen, dashboard, headlights |
 | `src/pixel.js` | Pixel-art pass: renders at 240 px tall, Bayer-dithers onto a palette, keeps strong colours as accents; also draws eyelids, blackouts and glare |
 | `src/rain.js` | Falling rain streaks |
 | `src/traffic.js` | Rare oncoming cars |
-| `src/audio.js` | All sound generated with Web Audio: engine, rain, wipers, radio, Marge's voice (placeholder), drone, knocks |
+| `src/audio.js` | All sound generated with Web Audio: engine, rain, wipers, radio, Marge's voice (placeholder), drone, knocks, footsteps, the shop's buzzing tube, the scanner |
 | `src/story.js` | Night 1 script beats and subtitles |
 | `src/hands.js` | Ray's hands: one sculpted mesh per hand (bones blended in a distance field, then meshed), fingers wrapped round the rim |
 | `fonts/` | Press Start 2P and VT323 pixel fonts (SIL Open Font License) |
@@ -61,5 +75,13 @@ To share it online, turn on GitHub Pages for this repo (Settings → Pages → d
 - **Streetlights:** short stretches of orange sodium lamps, some flickering or dead, then darkness again.
 - **Hands:** they grip at 9 and 3, and on hard turns they let go one at a time and grip again further round.
 - **Coffee:** drinking takes a few seconds. Your left hand brings the paper cup up, you tip your head back, and the road is out of sight for a moment. Steering is slower with one hand.
-- **Status panel** (bottom left): lamps for high beam, wipers, radio and window, cups left, and the main controls.
+- **Status panel** (bottom left, in the cab): lamps for high beam, wipers, radio and window, cups left, and the main controls.
+- **Delivery stops:** the road is the same every night, but each night's drop is a different place. Night 1 is Lim's Sundry Store, a shuttered roadside shop on the left at KM 116.2, lit by one failing tube. A hint shows as you approach. Pull onto the gravel forecourt, stop completely, and a prompt offers **E: get out**. (Leaving the road here doesn't crash the lorry; driving into the shop front does.)
+- **On foot:** walk round to the trailer's rear doors and take the parcel, carry it to the slot by the shutter and scan it, then walk back to the driver's door and get in. The engine idles and the headlights stay on. Fatigue still rises, more slowly. You can't crash or fall asleep on foot. If you drive past the stop, Marge marks it missed.
+- **The walk back:** listen to the footsteps. And you left the radio off.
+- **Status panel on foot:** torch and parcel lamps, and the walking controls.
 - **Lanes and units:** the lorry keeps left, Malaysia/UK style, and distances are in kilometres.
+
+### Testing hooks
+
+`window.__game` exposes the game state for automated tests. `__game.toDrop(1)` puts the lorry on the road 260 m before the first drop; with `__game.g.autopilot = true`, setting `__game.g.autoLane` to a lateral offset (for example `-8`) steers it onto the forecourt. `__game.foot` is the walker, `__game.g.drop` the state of the current stop, and `__game.footTargets()` lists what can be used on foot.

@@ -32,6 +32,22 @@ export function lateralOf(x, z) {
 }
 export function kmAt(s) { return START_KM + s / KM; }
 
+// Clear zones: stretches of verge that belong to a delivery place (see places.js). Nothing
+// is planted inside one. Each is { s0, s1, d0, d1 } in road coordinates (metres along the
+// road, metres right of the centre line); `lampMargin` also keeps streetlights away.
+const clearZones = [];
+export function addClearZone(zone) { clearZones.push(zone); }
+export function inClearZone(s, d, margin = 0) {
+  for (const z of clearZones) {
+    if (s > z.s0 - margin && s < z.s1 + margin && d > z.d0 - margin && d < z.d1 + margin) return z;
+  }
+  return null;
+}
+function nearClearZone(s) {
+  for (const z of clearZones) if (s > z.s0 - (z.lampMargin ?? 0) && s < z.s1 + (z.lampMargin ?? 0)) return true;
+  return false;
+}
+
 function rng(seed) {
   return function () {
     seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
@@ -256,8 +272,9 @@ export class Road {
     for (let i = 0; i < treeCount; i++) {
       const side = i % 2 ? 1 : -1;
       const d = side * (9 + Math.pow(r(), 1.5) * 50);
-      roadPoint(s0 + r() * CHUNK, d, p);
-      const sc = 0.7 + r() * 0.9;
+      const ts = s0 + r() * CHUNK;
+      roadPoint(ts, d, p);
+      const sc = inClearZone(ts, d, 2) ? 0 : 0.7 + r() * 0.9;   // (still drawn from r(), so the rest of the wood is unchanged)
       dummy.position.set(p.x, 0, p.z);
       dummy.rotation.set(0, r() * 6, 0);
       dummy.scale.set(sc, sc * (0.8 + r() * 0.5), sc);
@@ -274,7 +291,7 @@ export class Road {
     postS.forEach((s, i) => {
       [-5.4, 5.4].forEach((d, j) => {
         roadPoint(s, d, p);
-        dummy.position.set(p.x, 0, p.z); dummy.rotation.set(0, roadYaw(s), 0); dummy.scale.set(1, 1, 1);
+        dummy.position.set(p.x, 0, p.z); dummy.rotation.set(0, roadYaw(s), 0); dummy.scale.setScalar(inClearZone(s, d) ? 0 : 1);
         dummy.updateMatrix();
         posts.setMatrixAt(i * 2 + j, dummy.matrix); refl.setMatrixAt(i * 2 + j, dummy.matrix);
       });
@@ -284,6 +301,7 @@ export class Road {
     // Kilometre markers.
     for (let m = Math.ceil(START_KM + s0 / KM); (m - START_KM) * KM < s1; m++) {
       const s = (m - START_KM) * KM;
+      if (inClearZone(s, -6.0)) continue;
       roadPoint(s, -6.0, p);
       const sign = new THREE.Group();
       sign.position.set(p.x, 0, p.z);
@@ -301,7 +319,7 @@ export class Road {
     group.userData.lamps = [];
     for (let ls = Math.ceil(s0 / LAMP_GAP) * LAMP_GAP; ls < s1; ls += LAMP_GAP) {
       const st = litStretch(Math.floor(ls / BLOCK));
-      if (!st || ls < st.a || ls > st.b) continue;
+      if (!st || ls < st.a || ls > st.b || nearClearZone(ls)) continue;
       const state = lampState(ls);
       roadPoint(ls, -6.6, p);
       const yaw = roadYaw(ls);

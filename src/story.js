@@ -17,7 +17,7 @@ export const BEATS = [
     hint: 'R  radio',
   },
   {
-    id: 'news', when: (g) => g.radio && g.dist > 1900 && g.dist < 6000,
+    id: 'news', when: (g) => g.radio && !g.radioStatic && g.dist > 1900 && g.dist < 6000,
     say: [
       ['RADIO', '...and it is one year tonight since the deaths on Route 9.'],
       ['RADIO', 'Police believe the young woman survived the initial collision, and may have lived if help had arrived sooner.'],
@@ -34,8 +34,14 @@ export const BEATS = [
     say: [['MARGE', "You're making good time, hon. First drop's just past kilometre one-sixteen."]],
   },
   {
-    id: 'end', when: (g) => g.km >= 116,
-    hint: 'End of the prototype route. Delivery stops come next. Keep driving as long as you like.',
+    id: 'drop1-near', when: (g) => g.km >= 115.85 && g.km < 116.15 && g.dropsDone === 0,
+    say: [['MARGE', "That's Lim's store coming up on your left, hon. He'll be long asleep. Parcel goes through the slot by the shutter."]],
+    hint: "Drop 1/12 \u00b7 Lim's Sundry Store \u00b7 pull in on the left",
+  },
+  {
+    id: 'drop1-missed', when: (g) => g.km >= 116.42 && g.dropsDone === 0 && !g.onFoot,
+    say: [['MARGE', "Hon, you went right past Lim's. Can't turn a lorry round out there. Never mind, I'll mark it for tomorrow."]],
+    hint: 'Drop 1 missed. More stops come in a later build. Keep driving as long as you like.',
   },
 ];
 

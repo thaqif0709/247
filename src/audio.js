@@ -62,12 +62,21 @@ export class Audio {
     // Radio: static and a faint, distant song (an AM-band chord loop).
     this.radioGain = gain(0);
     const am = filt('bandpass', 1200, 0.9);
-    src().connect(filt('bandpass', 2500, 0.8)).connect(gain(0.5)).connect(this.radioGain);
+    this.staticGain = gain(0.5);
+    src().connect(filt('bandpass', 2500, 0.8)).connect(this.staticGain).connect(this.radioGain);
     this.music = gain(0.0);
     this.chordOscs = [0, 1, 2].map(() => { const o = ctx.createOscillator(); o.type = 'triangle'; o.connect(this.music); o.start(); return o; });
     this.music.connect(am).connect(this.radioGain);
     this.radioGain.connect(this.muffle);
     this.chordIndex = 0; this.chordTimer = 0;
+
+    // Mains hum of a failing fluorescent tube (heard on foot, near one).
+    this.buzzGain = gain(0);
+    const hum = ctx.createOscillator(); hum.type = 'sawtooth'; hum.frequency.value = 100;
+    hum.connect(filt('bandpass', 1900, 1.2)).connect(this.buzzGain);
+    src().connect(filt('bandpass', 5200, 3)).connect(gain(0.25)).connect(this.buzzGain);
+    hum.start();
+    this.buzzGain.connect(this.muffle);
 
     this.ready = true;
   }
@@ -83,15 +92,21 @@ export class Audio {
     const rpm = 38 + sp * 40 + s.throttle * 10;
     this.set(this.osc1.frequency, rpm);
     this.set(this.osc2.frequency, rpm * 1.502);
-    this.set(this.engineGain.gain, 0.07 + s.throttle * 0.05);
-    this.set(this.rumbleGain.gain, 0.25 + sp * 0.2);
+    // On foot the cab is somewhere behind you: its sounds fall away with distance (s.outside
+    // is how far, in metres) and the rain is all around.
+    const out = s.outside ?? -1, far = out < 0 ? 1 : 1 / (1 + (out * out) / 30);
+    this.set(this.engineGain.gain, (0.07 + s.throttle * 0.05) * (out < 0 ? 1 : 0.25 + 0.75 * far));
+    this.set(this.rumbleGain.gain, (0.25 + sp * 0.2) * (out < 0 ? 1 : 0.15 + 0.85 * far));
     this.set(this.roadGain.gain, sp * 0.06);
     this.set(this.gravelGain.gain, s.offRoad ? 0.35 * Math.min(1, sp * 2) : 0, 0.05);
-    this.set(this.rainGain.gain, s.window ? 0.16 : 0.055);
-    this.set(this.windGain.gain, s.window ? 0.05 + sp * 0.18 : 0);
+    this.set(this.rainGain.gain, out >= 0 ? 0.2 : s.window ? 0.16 : 0.055);
+    this.set(this.windGain.gain, out >= 0 ? 0.035 : s.window ? 0.05 + sp * 0.18 : 0);
     this.set(this.droneGain.gain, 0.02 + s.fatigue * 0.07 + s.dread * 0.1, 0.8);
-    this.set(this.radioGain.gain, s.radio ? 0.09 : 0, 0.05);
-    this.set(this.music.gain, s.radio && !s.voice ? 0.08 : 0.0, 0.3);
+    // A radio that came on by itself (s.radioStatic) is all static, no song.
+    this.set(this.radioGain.gain, s.radio ? (s.radioStatic ? 0.13 : 0.09) * (out < 0 ? 1 : 1 / (1 + (out * out) / 6)) : 0, 0.05);
+    this.set(this.staticGain.gain, s.radioStatic ? 1 : 0.5, 0.05);
+    this.set(this.music.gain, s.radio && !s.voice && !s.radioStatic ? 0.08 : 0.0, 0.3);
+    this.set(this.buzzGain.gain, (s.buzz ?? 0) * 0.05, 0.02);
     this.set(this.muffle.frequency, s.muffled ? 350 : 18000, 0.15);
 
     // Slow chord loop for the radio song (G, D, Em, C).
@@ -133,6 +148,26 @@ export class Audio {
     if (!this.ready) return;
     this.burst({ freq: 180, dur: 0.09, vol: 0.25 });
     this.tone({ freq: 900, to: 600, dur: 0.12, vol: 0.012, type: 'square' });
+  }
+  // A footstep on wet ground: a dull thud and a splash. `pitch` shifts it (another walker).
+  step(vol = 0.3, pitch = 1, gravel = false) {
+    if (!this.ready) return;
+    this.burst({ freq: 190 * pitch, dur: 0.11, vol: vol * 0.9 });
+    this.burst({ freq: (gravel ? 1700 : 2600) * pitch, type: 'bandpass', q: gravel ? 0.8 : 1.4, dur: gravel ? 0.2 : 0.14, vol: vol * (gravel ? 0.5 : 0.35), attack: 0.012, when: 0.015 });
+  }
+  door() {
+    if (!this.ready) return;
+    this.burst({ freq: 240, dur: 0.22, vol: 0.8 });
+    this.tone({ freq: 110, to: 70, dur: 0.18, vol: 0.25 });
+    this.burst({ freq: 2200, type: 'bandpass', q: 3, dur: 0.05, vol: 0.2, when: 0.02 });
+  }
+  // Cardboard: taking the parcel out, pushing it through the slot.
+  rustle() { if (this.ready) { this.burst({ freq: 900, type: 'bandpass', q: 0.8, dur: 0.3, vol: 0.25, attack: 0.05 }); this.burst({ freq: 300, dur: 0.12, vol: 0.4, when: 0.22 }); } }
+  // The handheld scanner.
+  beep() {
+    if (!this.ready) return;
+    this.tone({ freq: 1760, dur: 0.09, vol: 0.06, type: 'square' });
+    this.tone({ freq: 2349, dur: 0.16, vol: 0.06, type: 'square', when: 0.12 });
   }
   click() { if (this.ready) this.burst({ freq: 3000, type: 'highpass', dur: 0.04, vol: 0.25 }); }
   sip() { if (this.ready) { this.burst({ freq: 600, type: 'bandpass', q: 2, dur: 0.35, vol: 0.12, attack: 0.1 }); } }

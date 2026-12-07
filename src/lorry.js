@@ -30,6 +30,7 @@ const ACTIONS = {
   radio: { side: -1, at: new THREE.Vector3(0.11, 2.845, -0.625), from: [0, -0.12, 0], back: new THREE.Vector3(0, 0.3, 1), time: 1.0, hop: 0, twist: 0.7 },
   window: { side: 1, at: new THREE.Vector3(1.155, 2.125, -0.25), from: [0, -0.12, 0], back: new THREE.Vector3(0, 1, 0.2), time: 0.9, hop: 0.03, flick: new THREE.Vector3(0, -0.008, 0) },
   wipers: { side: -1, at: new THREE.Vector3(0.275, 1.845, -0.385), back: new THREE.Vector3(-1, 0.2, 0.6), time: 0.6, hop: 0, stalk: true, flick: new THREE.Vector3(0, -0.012, 0.006) },
+  door: { side: 1, at: new THREE.Vector3(1.15, 2.02, 0.12), from: [0, -0.12, 0], back: new THREE.Vector3(0, 1, 0.2), time: 0.8, hop: 0.02, flick: new THREE.Vector3(0.012, 0, 0.01) },
   beams: { side: 1, at: new THREE.Vector3(0.825, 1.845, -0.385), back: new THREE.Vector3(1, 0.2, 0.6), time: 0.6, hop: 0, stalk: true, flick: new THREE.Vector3(0, -0.012, 0.006) },
 };
 const CONTACT = 0.45, DWELL = 0.14;   // fractions of an action: when the hand arrives, how long it stays
@@ -260,9 +261,15 @@ export class Lorry {
     // Amber side marker lights along the trailer: a line of lights in each mirror.
     const marker = new THREE.MeshBasicMaterial({ color: 0xffa020 });
     for (let z = 2.0; z <= 11; z += 1.8) for (const x of [-1.27, 1.27]) this.group.add(box(0.03, 0.07, 0.1, marker, x, 1.15, z));
+    // Rear doors: a seam, lock rods and handles, where the parcels come out.
+    const iron = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.6, metalness: 0.4 });
+    this.group.add(box(0.03, 2.9, 0.02, iron, 0, 2.6, 11.31));
+    for (const x of [-0.35, 0.35]) this.group.add(box(0.04, 2.7, 0.04, iron, x, 2.6, 11.33), box(0.16, 0.05, 0.06, iron, x, 1.75, 11.35));
+    this.group.add(box(2.5, 0.12, 0.3, iron, 0, 1.0, 11.4));   // step / bumper
     const tail = new THREE.PointLight(0xff2a14, 160, 35, 1.5);
     tail.position.set(0, 1.3, 12);
     this.group.add(tail);
+    this.tailLight = tail;
   }
 
   buildMirrors() {
@@ -394,6 +401,8 @@ export class Lorry {
       this.stalks[side] = s;
     };
     stalk(-1); stalk(1);
+    // Door handle, inside the driver's door.
+    this.group.add(onLayer(box(0.03, 0.03, 0.14, plastic, 1.16, 2.0, 0.12), LAYER_MAIN_ONLY));
     // Window switch on top of the driver's door.
     this.group.add(onLayer(box(0.035, 0.016, 0.07, plastic, 1.155, 2.108, -0.25), LAYER_MAIN_ONLY));
 
@@ -497,11 +506,22 @@ export class Lorry {
     }
   }
 
+  // With Ray out of the cab there are no hands on the wheel.
+  setDriver(present) {
+    this.driver = present;
+    // Up close on foot the bright tail glow floods the rear doors; keep it to a dim red wash.
+    if (this.tailLight) this.tailLight.intensity = present ? 160 : 0.6;
+    for (const h of this.hands) {
+      h.pivot.visible = present;
+      for (const m of [h.upper, h.fore, h.joint, h.cuff]) m.visible = present;
+    }
+  }
+
   get handsBusy() { return this.hands.some((h) => h.action); }
 
   /**
    * One hand leaves the wheel to work a control and comes back.
-   * @param name 'radio' | 'wipers' | 'beams' | 'window'
+   * @param name 'radio' | 'wipers' | 'beams' | 'window' | 'door'
    * @param onContact called once, at the moment the hand touches the control
    * @returns false (and does nothing) if a hand is already off the wheel
    */
