@@ -32,6 +32,8 @@ const WHEEL_GRIP = {
   roll: 1.62, oblique: 0.66, lift: 0.1,
   thumb: [[-1.16, 0.0135, 0.016], [-2.00, 0.0120, 0.028], [-2.66, 0.0100, 0.040]],
   loose: [[-1.10, 0.0150, 0.018], [-1.30, 0.0150, 0.046], [-1.50, 0.0150, 0.070]],
+  // Round a torch the thumb does not wrap: it lies along the barrel towards the head, its pad down on the switch.
+  along: [[-0.62, 0.0132, 0.046], [-0.42, 0.0114, 0.068], [-0.32, 0.0098, 0.090]],
 };
 const CUP_GRIP = {
   roll: 0.55, oblique: 0.42, lift: 0.2,
@@ -79,7 +81,7 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 // the thumb (12 o'clock), y outwards from the wheel centre, z towards the driver.
 
 function sculpt(R, r, arm, pose) {
-  const open = pose === 'open', cup = pose === 'cup';
+  const open = pose === 'open', cup = pose === 'cup', cradle = pose === 'cradle';
   const G = cup ? CUP_GRIP : WHEEL_GRIP;
   const ROLL = G.roll, OBLIQUE = G.oblique, LIFT = G.lift;
   // Point at angle theta round the rim tube (0 = driver side, 90deg = outer edge, 180deg = far
@@ -94,6 +96,13 @@ function sculpt(R, r, arm, pose) {
     const phi = s / R;
     return [Math.sin(theta) * Math.sin(phi), Math.sin(theta) * Math.cos(phi), Math.cos(theta)];
   };
+
+  // Palm frame: D runs from the knuckles to the wrist, Lt towards the thumb, N out of the back.
+  const dy = -Math.cos(OBLIQUE) * Math.cos(LIFT), dz = Math.cos(OBLIQUE) * Math.sin(LIFT);
+  const D = norm([-Math.sin(OBLIQUE), dy * Math.cos(ROLL) + dz * Math.sin(ROLL), dz * Math.cos(ROLL) - dy * Math.sin(ROLL)]);
+  const Lt = norm(add([1, 0, 0], D, -D[0]));
+  const N = cross(D, Lt);
+  let hook = null;
 
   const fingers = [];   // each: list of cones (kept separate so fingers stay distinct)
   const palm = [];
@@ -124,11 +133,19 @@ function sculpt(R, r, arm, pose) {
       polar.push([theta, rho]);
     }
     if (open) uncurl(polar, L);
-    const pts = polar.map(([th, rh], j) => {
+    let pts = polar.map(([th, rh], j) => {
       const p = around(th, rh, s + travelled * DRIFT);
       travelled += L[j] || 0;
       return p;
     });
+    if (cradle) {
+      // Palm up under a box: the knuckles are at its lower edge and the fingers turn up there
+      // and lie against its side.
+      const bend = [1.36, 1.5, 1.66];
+      pts = [pts[0]];
+      for (let j = 0; j < 3; j++) pts.push(add(add(pts[j], D, -Math.cos(bend[j]) * L[j]), N, -Math.sin(bend[j]) * L[j]));
+      if (f === FINGERS[1]) hook = pts[0];
+    }
     const list = [];
     for (let j = 0; j < 3; j++) list.push(cone(pts[j], pts[j + 1], rads[j], rads[j + 1]));
     // Knuckle head and a slight swelling at the middle joint.
@@ -140,12 +157,7 @@ function sculpt(R, r, arm, pose) {
     nails.push({ tip: pts[3], from: pts[2], r: rads[3] });
   });
 
-  // Palm frame: D runs from the knuckles to the wrist, Lt towards the thumb, N out of the back.
   const ref = around(0.17, knuckleRad, 0);
-  const dy = -Math.cos(OBLIQUE) * Math.cos(LIFT), dz = Math.cos(OBLIQUE) * Math.sin(LIFT);
-  const D = norm([-Math.sin(OBLIQUE), dy * Math.cos(ROLL) + dz * Math.sin(ROLL), dz * Math.cos(ROLL) - dy * Math.sin(ROLL)]);
-  const Lt = norm(add([1, 0, 0], D, -D[0]));
-  const N = cross(D, Lt);
   const at = (d, l, n) => add(add(add(ref, D, d), Lt, l), N, n);
 
   // Metacarpals fan from the wrist out to the knuckles.
@@ -156,7 +168,7 @@ function sculpt(R, r, arm, pose) {
   });
   // Heel of the hand on the little-finger side.
   palm.push(cone(at(0.064, -0.019, -0.006), at(0.022, -0.026, -0.004), 0.0125, 0.0095));
-  if (!cup) {
+  if (!cup && !cradle) {
     // Closed round a pole the palm cups it: the pads at the base of the thumb and along the
     // little-finger side fold in until the rim stops them.
     palm.push(cone(at(0.052, 0.012, -0.012), at(0.026, 0.010, -0.008), 0.0135, 0.0105));
@@ -167,10 +179,11 @@ function sculpt(R, r, arm, pose) {
   // round the tube from the fingers.
   const t0 = at(0.064, 0.021, -0.007);
   // The open hand holds it straight so it can come off the rim.
-  const TH = open ? G.loose : G.thumb;
-  const t1 = around(TH[0][0], r + TH[0][1], TH[0][2]);
-  const t2 = around(TH[1][0], r + TH[1][1], TH[1][2]);
-  const t3 = around(TH[2][0], r + TH[2][1], TH[2][2]);
+  const TH = open || cradle ? G.loose : pose === 'torch' ? G.along : G.thumb;
+  // (Under a box the thumb lies flat beside the palm, pointing the way the fingers started.)
+  const t1 = cradle ? at(0.040, 0.036, 0.002) : around(TH[0][0], r + TH[0][1], TH[0][2]);
+  const t2 = cradle ? at(0.016, 0.047, 0.003) : around(TH[1][0], r + TH[1][1], TH[1][2]);
+  const t3 = cradle ? at(-0.006, 0.052, 0.003) : around(TH[2][0], r + TH[2][1], TH[2][2]);
   palm.push(cone(t0, t1, 0.0150, 0.0116));
   // Web of skin between thumb and index.
   palm.push(cone(add(add(t0, t1, 0.5), t0, -0.5), add(add(knuckles[0], D, 0.022), Lt, 0.002), 0.0085, 0.0085));
@@ -202,7 +215,7 @@ function sculpt(R, r, arm, pose) {
   };
   // Skin pressed against the rim: never inside it.
   // (The open hand is only shown lifted clear of the rim, so it is left whole.)
-  const field = open ? flesh : (x, y, z) => Math.max(flesh(x, y, z), RIM_GAP - rim(x, y, z));
+  const field = open || cradle ? flesh : (x, y, z) => Math.max(flesh(x, y, z), RIM_GAP - rim(x, y, z));
   const occluder = (x, y, z) => Math.min(flesh(x, y, z), rim(x, y, z));
 
   // Bounds.
@@ -215,7 +228,7 @@ function sculpt(R, r, arm, pose) {
       }
     }
   }
-  return { field, occluder, lo, hi, wrist, nails: nailPlates(nails, field, R), rim, tip: nails[0].tip, back: N };
+  return { field, occluder, lo, hi, wrist, nails: nailPlates(nails, field, R), rim, tip: nails[0].tip, back: N, arm: A, frame: { D, Lt, N, hook }, thumbTip: t3 };
 }
 
 // Relaxes a gripping finger into a loose curl for the moment the hand lets go of the rim.
@@ -378,7 +391,7 @@ function canonicalHand(R, r, arm, pose) {
   const key = [R, r, pose, ...(arm || []).map((v) => v.toFixed(2))].join(',');
   if (!cache.has(key)) {
     const s = sculpt(R, r, arm, pose);
-    cache.set(key, { ...mesh(s.field, s.occluder, s.lo, s.hi), wrist: s.wrist, nails: s.nails, tip: s.tip, back: s.back });
+    cache.set(key, { ...mesh(s.field, s.occluder, s.lo, s.hi), wrist: s.wrist, nails: s.nails, tip: s.tip, back: s.back, arm: s.arm, frame: s.frame, thumbTip: s.thumbTip });
   }
   return cache.get(key);
 }
@@ -479,4 +492,55 @@ export function buildHand(a, side, R, r, skin, nail, armDir) {
   wrist.position.set(...grip.wrist).applyMatrix4(basis);
   group.add(wrist);
   return { group, wrist, grip: poses[0], open: poses[1], basis, reach };
+}
+
+/**
+ * A fist closed round a straight handle (a torch): the pole grip from the steering wheel, on
+ * a straight tube. Built in the caller's space.
+ * @param side    -1 left hand, +1 right hand
+ * @param radius  radius of the handle
+ * @param origin  point on the handle's axis at the middle of the grip
+ * @param axis    unit vector along the handle, towards the thumb end of the fist
+ * @param armHint roughly where the forearm should leave towards (it keeps its own angle to
+ *                the handle; this only turns the fist round it)
+ * @param thumbAlong the thumb lies along the handle instead of wrapping it
+ * @returns { group, wrist: Vector3, arm: Vector3, thumb: Vector3 } wrist position, the direction of the forearm, the thumb's tip
+ */
+export function buildPoleHand(side, radius, origin, axis, armHint, skin, nail, thumbAlong = false) {
+  // With the thumb along the handle it is held like a sabre: the handle lies slanted across
+  // the palm and the forearm runs back nearly in line with it, off the heel of the hand.
+  let arm = null;
+  if (thumbAlong) { const D = canonicalHand(1000, radius, null, 'torch').frame.D; arm = norm(add([-1, 0, 0], D, 0.38)); }
+  const hand = canonicalHand(1000, radius, arm, thumbAlong ? 'torch' : 'grip');
+  const mirror = side > 0 ? -1 : 1;                       // the sculpt is a left hand
+  const A = new THREE.Vector3(hand.arm[0], hand.arm[1], hand.arm[2] * mirror);
+  const e1 = new THREE.Vector3(1, 0, 0), e2 = A.clone().addScaledVector(e1, -A.x).normalize(), e3 = new THREE.Vector3().crossVectors(e1, e2);
+  const f1 = axis.clone().normalize(), f2 = armHint.clone().addScaledVector(f1, -armHint.dot(f1)).normalize(), f3 = new THREE.Vector3().crossVectors(f1, f2);
+  const rot = new THREE.Matrix4().makeBasis(f1, f2, f3).multiply(new THREE.Matrix4().makeBasis(e1, e2, e3).transpose());
+  const basis = rot.clone().multiply(new THREE.Matrix4().makeScale(1, 1, mirror)).setPosition(origin);
+  const group = skinned(hand, basis, skin, nail);
+  return { group, wrist: new THREE.Vector3(...hand.wrist).applyMatrix4(basis), arm: A.applyMatrix4(rot).normalize(), thumb: new THREE.Vector3(...hand.thumbTip).applyMatrix4(basis) };
+}
+
+/**
+ * A left hand, palm up, under the edge of a box: the box rests on the palm and the fingers
+ * turn up at the knuckles and lie against its side. Built in the box edge's space: origin on the box's bottom edge under the
+ * middle finger, +x out through the side the fingers lie on, +y up, the edge along z (the
+ * thumb is towards -z).
+ * @returns { group, wrist: Vector3, arm: Vector3 }
+ */
+export function buildCradleHand(skin, nail, armDir = null) {
+  const { D, Lt, N } = canonicalHand(1000, 0.016, null, 'cradle').frame;
+  const v = (a, k = 1) => new THREE.Vector3(a[0] * k, a[1] * k, a[2] * k);
+  // Finger direction -> +x, palm side -> +y, thumb -> -z.
+  const rot = new THREE.Matrix4().makeBasis(v(D, -1), v(N, -1), v(Lt, -1)).transpose();
+  // The forearm leaves along the palm, turned a little towards the little-finger side (his
+  // elbow is back by his ribs) and dropping slightly.
+  const arm = (armDir ? armDir.clone() : new THREE.Vector3(-Math.cos(0.42), -0.1, Math.sin(0.42))).normalize();
+  const hand = canonicalHand(1000, 0.016, arm.clone().applyMatrix4(rot.clone().transpose()).toArray(), 'cradle');
+  const pad = 0.0098;   // the box's faces lie on the pads of the fingers
+  const corner = v(hand.frame.hook).applyMatrix4(rot).add(new THREE.Vector3(-pad, pad, 0));
+  const basis = rot.clone().setPosition(corner.multiplyScalar(-1));
+  const group = skinned(hand, basis, skin, nail);
+  return { group, wrist: new THREE.Vector3(...hand.wrist).applyMatrix4(basis), arm };
 }

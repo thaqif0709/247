@@ -183,6 +183,37 @@ export class Lorry {
         phi: 0, moving: false, away: false, t: 0, from: 0, to: 0, dur: REGRIP_TIME,
       });
     }
+    // Ray himself, as much as he can see by looking down or round: shoulders, chest and the
+    // collar of his jacket, with the arms coming out of them. Main cameras only (never in the
+    // mirrors), and all of it behind or below the eye, so it is out of the forward view.
+    {
+      const body = (this.body = new THREE.Group());
+      const E = EYE, sy = SHOULDER[1], sz = SHOULDER[2], half = SHOULDER[0];
+      const part = (geo, mat, x, y, z, sx = 1, syy = 1, szz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, syy, szz); body.add(m); return m; };
+      // Chest and back: a barrel that narrows to the waist, the front bellying out a little.
+      part(new THREE.CylinderGeometry(1, 0.86, 0.62, 14).translate(0, -0.31, 0), sleeve, 0, sy + 0.03, sz + 0.03, half + 0.015, 1, 0.135);
+      // The yoke of the jacket across the shoulders.
+      part(new THREE.CapsuleGeometry(0.075, half * 2 - 0.03, 4, 12).rotateZ(Math.PI / 2), sleeve, 0, sy + 0.012, sz + 0.012, 1, 0.92, 1.25);
+      // Collar, and what little neck shows inside it.
+      part(new THREE.CylinderGeometry(0.068, 0.082, 0.07, 12, 1, true), cuff, 0, sy + 0.1, sz - 0.005, 1, 1, 1.1).material = new THREE.MeshStandardMaterial({ color: 0x1e252e, roughness: 0.95, side: THREE.DoubleSide });
+      part(new THREE.CylinderGeometry(0.05, 0.056, 0.1, 10), skin, 0, sy + 0.11, sz, 1, 1, 1.1);
+      // Zip down the front.
+      part(new THREE.BoxGeometry(0.012, 0.5, 0.01), cuff, 0, sy - 0.26, sz + 0.03 - 0.136);
+      // His lap: thighs running forward under the wheel.
+      const trousers = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 1 });
+      for (const side of [-1, 1]) {
+        const thigh = part(new THREE.CapsuleGeometry(0.092, 0.4, 4, 10).rotateX(Math.PI / 2), trousers, side * 0.094, 1.9 - E.y, -0.2);
+        thigh.rotation.y = side * -0.12;
+      }
+      body.position.set(E.x, E.y, 0);
+      cab.add(body);
+      // A rounded shoulder on each arm: it rides on the joint, so the sleeve never shows its end.
+      for (const h of this.hands) {
+        h.cap = new THREE.Mesh(new THREE.SphereGeometry(0.066, 12, 9), sleeve);
+        h.cap.scale.set(1, 0.95, 1.1);
+        cab.add(h.cap);
+      }
+    }
     this.wheelAngle = 0;
     this.wheelStill = 0;
 
@@ -776,7 +807,7 @@ export class Lorry {
     this.group.updateMatrixWorld();
     if (drinking) this.carryCup(this.drink);
     else if (this.carry.visible) { this.carry.visible = false; this.cup.position.copy(CUP_REST); this.cup.quaternion.identity(); }
-    const shoulder = new THREE.Vector3();
+    const shoulder = new THREE.Vector3(), lean = new THREE.Vector3();
     for (const h of this.hands) {
       (h.away && this.carry.visible ? this.carryWrist : h.wrist).getWorldPosition(w);
       this.group.worldToLocal(w);
@@ -790,7 +821,12 @@ export class Lorry {
       h.joint.position.copy(elbow);
       h.cuff.position.copy(w);
       h.cuff.quaternion.copy(h.fore.quaternion);
+      h.cap.position.copy(shoulder);
+      lean.add(shoulder).sub(h.shoulder);
     }
+    // His body goes with the shoulder that reaches (radio, coffee): it shifts and tips that way.
+    this.body.position.set(EYE.x + lean.x * 0.4, EYE.y + Math.min(0, lean.y) * 0.4, lean.z * 0.4);
+    this.body.rotation.set(-lean.z * 0.8, 0, -lean.x * 0.8);
   }
 
   // With Ray out of the cab there are no hands on the wheel.
@@ -800,8 +836,9 @@ export class Lorry {
     if (this.tailLight) this.tailLight.intensity = present ? 160 : 0.6;
     for (const h of this.hands) {
       h.pivot.visible = present;
-      for (const m of [h.upper, h.fore, h.joint, h.cuff]) m.visible = present;
+      for (const m of [h.upper, h.fore, h.joint, h.cuff, h.cap]) m.visible = present;
     }
+    this.body.visible = present;
   }
 
   get handsBusy() { return this.hands.some((h) => h.action); }
