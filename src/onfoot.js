@@ -1,14 +1,14 @@
 // Ray on foot: a slow first-person walker with a torch in his right hand and, sometimes, a
 // parcel under his left arm. Used at delivery stops, when he climbs down from the cab.
 import * as THREE from 'three';
-import { buildCupHand } from './hands.js';
+import { buildPoleHand, buildCradleHand } from './hands.js';
 import { LAYER_MAIN_ONLY, LAYER_OUTSIDE_ONLY } from './lorry.js';
 
 const EYE_HEIGHT = 1.65;
 const WALK = 1.75;          // metres per second: he is tired, it is raining
 const STRIDE = 0.78;        // metres per footstep
 const RADIUS = 0.32;        // body radius for collisions
-const TORCH_R = 0.021;      // radius of the torch's barrel
+const TORCH_R = 0.018;      // radius of the torch's barrel
 
 export class OnFoot {
   constructor(scene) {
@@ -33,49 +33,66 @@ export class OnFoot {
     const skin = new THREE.MeshStandardMaterial({ color: 0x8a6f60, roughness: 0.75 });
     const nail = new THREE.MeshStandardMaterial({ color: 0xa08a80, roughness: 0.4 });
     const sleeve = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.95 });
-    const arm = (from, to) => {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.05, 1, 10).translate(0, 0.5, 0), sleeve);
-      const dir = new THREE.Vector3().subVectors(to, from);
-      m.position.copy(from);
-      m.scale.y = dir.length();
-      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-      return m;
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0x222a34, roughness: 0.9 });
+    // A jacket sleeve from the wrist back along the forearm, far enough to leave the view,
+    // with a cuff round the wrist. Both ends are closed.
+    const forearm = (wrist, dir, len = 0.5, back = -0.012) => {
+      const g = new THREE.Group();
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.035, len, 12).translate(0, len / 2 + 0.004, 0), sleeve);
+      tube.scale.z = 0.86;   // forearms are not round
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.037, 0.034, 12).translate(0, 0.017, 0), cuffMat);
+      cuff.scale.z = 0.86;
+      g.add(tube, cuff);
+      g.position.copy(wrist).addScaledVector(dir, back);
+      g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      return g;
     };
 
-    // Right hand: a fist round a rubber torch, held low and pointing where he looks.
+    // Right hand: a fist closed round a rubber torch, held low on the right and pointing
+    // where he looks. The forearm comes up to it from the elbow at his side.
     const right = (this.right = new THREE.Group());
     const rubber = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6 });
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(TORCH_R - 0.003, TORCH_R - 0.003, 0.2, 10), rubber);
-    barrel.position.y = 0.02;
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.034, TORCH_R - 0.003, 0.06, 12), rubber);
-    head.position.y = 0.15;
-    this.lens = new THREE.Mesh(new THREE.CircleGeometry(0.03, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2f6ff }));
-    this.lens.position.y = 0.181;
-    const fist = buildCupHand(1, TORCH_R, skin, nail);
-    const torch = new THREE.Group();          // +y is the way the torch points
-    torch.add(barrel, head, this.lens, fist.group);
-    fist.group.rotation.y = 2.5;              // turn the fist round the barrel: knuckles up and out
-    torch.rotation.set(-Math.PI / 2 + 0.06, 0, 0, 'YXZ');
-    torch.rotation.y = 0.05;
-    right.add(torch);
+    const steel = new THREE.MeshStandardMaterial({ color: 0x4a4e54, roughness: 0.4, metalness: 0.5 });
+    const torch = new THREE.Group();          // +y is the way the torch points; the fist is at its origin
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(TORCH_R - 0.0012, TORCH_R - 0.0012, 0.17, 12).translate(0, 0.005, 0), rubber);
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(TORCH_R + 0.001, TORCH_R + 0.001, 0.016, 12).translate(0, -0.086, 0), steel);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.031, TORCH_R - 0.0012, 0.04, 12).translate(0, 0.11, 0), rubber);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.031, 0.03, 12).translate(0, 0.145, 0), steel);
+    this.lens = new THREE.Mesh(new THREE.CircleGeometry(0.028, 12).rotateX(-Math.PI / 2).translate(0, 0.1605, 0), new THREE.MeshBasicMaterial({ color: 0xf2f6ff }));
+    torch.add(barrel, tail, neck, head, this.lens);
+    const aim = new THREE.Vector3(-0.07, 0.085, -1).normalize();
+    torch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), aim);
+    // Overhand: knuckles and the back of the hand up, fingers under the barrel and up its far
+    // side, thumb along the top on the switch; the forearm comes in from the lower right.
+    const fist = buildPoleHand(1, TORCH_R, new THREE.Vector3(), aim, new THREE.Vector3(0.35, 0.9, 0), skin, nail, true);
+    // Rolled about the barrel so that from the eye it is the knuckles that show.
+    const roll = new THREE.Quaternion().setFromAxisAngle(aim, -0.6);
+    fist.group.applyQuaternion(roll);
+    for (const v of [fist.wrist, fist.arm, fist.thumb]) v.applyQuaternion(roll);
+    const button = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.006, 0.02), steel);
+    button.position.copy(fist.thumb).multiplyScalar(0.93);
+    button.quaternion.copy(roll).multiply(torch.quaternion);
+    right.add(button);
+    // The wrist gives a little, so the forearm still comes up from his hip rather than over the top.
+    fist.arm.lerp(new THREE.Vector3(0.3, -0.5, 0.8).normalize(), 0.15).normalize();
+    right.add(torch, fist.group, forearm(fist.wrist, fist.arm, 0.5, 0.03));
     right.position.set(0.25, -0.24, -0.46);
-    torch.updateMatrixWorld(true);
-    right.updateMatrixWorld(true);
-    const wristR = fist.wrist.getWorldPosition(new THREE.Vector3()).sub(right.position);
-    right.add(arm(wristR, new THREE.Vector3(0.14, -0.36, 0.5)));
     this.camera.add(right);
 
-    this.beam = new THREE.SpotLight(0xdfe8ff, 90, 34, 0.36, 0.55, 1.7);
-    this.beam.position.set(0.25, -0.2, -0.6);
-    this.beam.target.position.set(0.08, -0.12, -12);
-    this.camera.add(this.beam, this.beam.target);
+    // The beam leaves from the lens and goes with the hand.
+    this.beam = new THREE.SpotLight(0xdfe8ff, 90, 38, 0.36, 0.55, 1.6);
+    this.beam.position.copy(aim).multiplyScalar(0.17);
+    this.beam.target.position.copy(aim).multiplyScalar(12);
+    right.add(this.beam, this.beam.target);
 
-    // Left arm: a cardboard parcel held against his side, the hand gripping its top outer edge.
+    // Left arm: the parcel carried on the upturned palm and forearm, against his hip. With
+    // nothing to carry the arm hangs out of view.
     const left = (this.left = new THREE.Group());
     const card = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 1 });
     const tape = new THREE.MeshStandardMaterial({ color: 0xb9a57a, roughness: 0.7 });
-    const parcel = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.36), card);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.202, 0.362), tape);
+    const BOX = { w: 0.3, h: 0.2, d: 0.36 };
+    const parcel = new THREE.Mesh(new THREE.BoxGeometry(BOX.w, BOX.h, BOX.d), card);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, BOX.h + 0.002, BOX.d + 0.002), tape);
     const labelTex = (() => {
       const c = document.createElement('canvas'); c.width = 32; c.height = 20;
       const g = c.getContext('2d');
@@ -86,17 +103,18 @@ export class OnFoot {
       return t;
     })();
     const label = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.08).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.9 }));
-    label.position.set(0.05, 0.102, -0.08);
+    label.position.set(-0.07, BOX.h / 2 + 0.002, -0.07);
     parcel.add(strip, label);
-    const palm = buildCupHand(-1, 0.0378, skin, nail);
-    palm.group.rotation.x = Math.PI / 2;      // palm on the box's outer side, fingers over the top edge
-    palm.group.position.set(-0.118, 0.066, -0.06);
-    left.add(parcel, palm.group);
-    left.position.set(-0.27, -0.33, -0.5);
-    left.rotation.set(0.12, 0.25, 0.06);
-    left.updateMatrixWorld(true);
-    const wristL = left.worldToLocal(palm.wrist.getWorldPosition(new THREE.Vector3()));
-    left.add(arm(wristL, left.worldToLocal(new THREE.Vector3(-0.2, -0.42, 0.45))));
+    const palm = buildCradleHand(skin, nail, new THREE.Vector3(-0.8, -0.3, 0.5));
+    // The hand lies palm up under the box, fingers forward and turned up over its far bottom
+    // edge; the forearm runs back under the box to his hip, and the box rests along it.
+    const hold = new THREE.Group();
+    hold.position.set(0.02, -BOX.h / 2, -BOX.d / 2);
+    hold.rotation.y = Math.PI / 2;
+    hold.add(palm.group, forearm(palm.wrist, palm.arm, 0.62));
+    left.add(parcel, hold);
+    left.position.set(-0.2, -0.2, -0.66);
+    left.rotation.set(0.1, -0.6, -0.07);
     left.visible = false;
     this.camera.add(left);
   }
@@ -182,7 +200,10 @@ export class OnFoot {
     this.rig.rotation.set(this.pitch, this.yaw, sway * 0.4);
     // The hands lag the bob a little, and the torch dips when he looks steeply up or down.
     this.right.position.set(0.25 - sway, -0.24 - bob * 0.6, -0.46);
-    this.left.position.set(-0.27 - sway, -0.33 - bob * 0.5, -0.5);
+    // The parcel is heavier: it dips later and further, and rocks a little from foot to foot.
+    const lag = -Math.abs(Math.sin((this.phase - 0.12) * Math.PI)) * 0.045 * a;
+    this.left.position.set(-0.2 - sway * 1.3, -0.2 - lag * 0.8, -0.66);
+    this.left.rotation.set(0.1 + lag * 0.5, -0.6, -0.07 + sway * 0.9);
     this.beam.intensity = this.torchOn ? 90 : 0;
     this.lens.material.color.setHex(this.torchOn ? 0xf2f6ff : 0x30343a);
   }
