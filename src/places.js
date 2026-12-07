@@ -559,7 +559,7 @@ function buildLimsStore(place) {
 
 export const PLACES = [
   {
-    id: 'lims-store', night: 1, drop: 1, name: "Lim's Sundry Store", km: 116.2,
+    id: 'lims-store', night: 1, drop: 1, name: "Lim's Sundry Store", km: 111.4,
     half: 26,            // half the length of the forecourt along the road
     depth: 32,           // how far the plot runs back from the centre line
     build: buildLimsStore,

@@ -58,12 +58,14 @@ const g = {
   stoppedTime: 0, stopEvents: 0, knocked: false,
   blinkT: 0, blinkDur: 0, micro: 0, crashT: 0, crashes: 0, glitchT: 0, dread: 0,
   history: [], histTimer: 0, done: new Set(), paused: true, started: false,
-  juneT: -1, look: { yaw: 0, pitch: 0 }, drink: -1, drinkTilt: 0, drinkSipped: false,
+  juneT: -1, figureS: 0, gpsGlitchT: 0, look: { yaw: 0, pitch: 0 }, drink: -1, drinkTilt: 0, drinkSipped: false,
   startS: START_S,
   onFoot: false, dropsDone: 0, drop: null, fade: null, auto: null, transit: null, radioStatic: false, scanT: 0, canExit: false,
   get dist() { return this.s - this.startS; },
   get km() { return kmAt(this.s); },
   clockGlitch(sec) { this.glitchT = sec; this.dread = Math.max(this.dread, 0.6); },
+  vergeFigure() { this.figureS = this.s + 95; },
+  gpsGlitch(sec) { this.gpsGlitchT = sec; this.dread = Math.max(this.dread, 0.5); },
   staticBurst() { audio.ready && audio.burst({ freq: 2500, type: 'bandpass', q: 0.6, dur: 1.2, vol: 0.4 }); },
 };
 function placeOnLane(s) {
@@ -355,7 +357,7 @@ function step(dt) {
   if ((here ? g.lat < -13 : Math.abs(g.lat) > 7) || traffic.collides(g.s, g.lat)) crash();
 
   // Fatigue.
-  let rate = 1 / 360;
+  let rate = 1 / 150;   // wide awake to asleep in about two and a half minutes
   if (g.radio) rate *= 0.7;
   // The cold air off an open window wakes him up, but he gets used to it within a minute.
   // Closed, the window "recharges" over two minutes, so flapping it gains nothing.
@@ -388,6 +390,7 @@ function step(dt) {
 
   runBeats();
   updateJune(dt);
+  updateFigure();
 
   traffic.update(dt, g.s);
   road.update(g.s, g.time);
@@ -739,7 +742,8 @@ foot.onStep = () => {
 
 // The phone's sat-nav: where the lorry is, and the night's delivery if it is still to do.
 function updateNav(dt, speed = g.speed) {
-  const dest = PLACES.find((p) => p.drop > g.dropsDone) || null;
+  let dest = PLACES.find((p) => p.drop > g.dropsDone) || null;
+  if (g.gpsGlitchT > 0) { g.gpsGlitchT -= dt; dest = { name: '41 Harrow Lane', s: g.s + 4 }; }
   lorry.nav.update(dt, { s: g.s, x: g.x, z: g.z, yaw: g.yaw, speed, mins: 72 + g.time / 4, dest });
 }
 
@@ -755,9 +759,42 @@ function crash() {
   audio.crash();
 }
 
-// June appears in a mirror once, the first time Ray checks one after KM 110.1, then is gone.
+// A woman in white with long black hair on the left verge ahead, lit by the headlights. It is gone
+// when Ray gets close, or the moment he blinks.
+const figure = (() => {
+  const f = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, emissive: 0x3a3a36 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8, emissive: 0x222220 });
+  const hair = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); f.add(m); return m; };
+  add(new THREE.CylinderGeometry(0.17, 0.32, 1.25, 10), white, 0, 0.66, 0);        // long white dress to the ankles
+  add(new THREE.CylinderGeometry(0.15, 0.17, 0.32, 10), white, 0, 1.42, 0);        // shoulders and chest
+  for (const x of [-0.2, 0.2]) add(new THREE.CapsuleGeometry(0.045, 0.5, 3, 6), skin, x, 1.15, 0);   // arms hanging straight down
+  add(new THREE.SphereGeometry(0.11, 10, 8), skin, 0, 1.68, 0);                     // head
+  add(new THREE.BoxGeometry(0.26, 0.75, 0.1), hair, 0, 1.4, 0.07);                  // hair down the back to the waist
+  add(new THREE.BoxGeometry(0.2, 0.45, 0.04), hair, 0, 1.55, -0.1);                 // hair hanging over the face
+  add(new THREE.SphereGeometry(0.12, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 1.7, 0);   // crown
+  f.visible = false;
+  scene.add(f);
+  return f;
+})();
+function updateFigure() {
+  if (!g.figureS) { figure.visible = false; return; }
+  const ahead = g.figureS - g.s;
+  if (ahead < 16 || (ahead < 60 && g.blinkT > 0) || g.micro > 0 || g.onFoot) {
+    figure.visible = false; g.figureS = 0;
+    if (ahead < 60) g.dread = Math.max(g.dread, 0.7);
+    return;
+  }
+  const p = roadPoint(g.figureS, -4.6);
+  figure.position.set(p.x, 0, p.z);
+  figure.rotation.y = roadYaw(g.figureS) + Math.PI * 0.92;   // facing the oncoming lorry, a little toward the road
+  figure.visible = true;
+}
+
+// June appears in a mirror once, the first time Ray checks one after KM 109.55, then is gone.
 function updateJune(dt) {
-  if (g.juneT === -1 && g.km > 110.1) {
+  if (g.juneT === -1 && g.km > 109.55) {
     const lookingRight = g.look.yaw < -0.5, lookingLeft = g.look.yaw > 0.8;
     if (lookingRight || lookingLeft) {
       const p = roadPoint(g.s - 16, lookingRight ? 5.3 : -5.3);

@@ -7,17 +7,17 @@ export const BEATS = [
     say: [['MARGE', "Evening, hon. Route 9 tonight. Just the one delivery on the manifest. Roads are slick, so take it slow."]],
   },
   {
-    id: 'coffee', when: (g) => g.dist > 700,
+    id: 'coffee', when: (g) => g.dist > 250,
     say: [['MARGE', "Coffee machine's broke again. There's a thermos on the dash. Three cups, so make 'em last."]],
     hint: 'C  drink coffee when you get drowsy',
   },
   {
-    id: 'radio-hint', when: (g) => g.dist > 1700,
+    id: 'radio-hint', when: (g) => g.dist > 650,
     say: [['MARGE', "Quiet out there tonight. Put the radio on if you get sleepy."]],
     hint: 'R  radio',
   },
   {
-    id: 'news', when: (g) => g.radio && !g.radioStatic && g.dist > 1900 && g.dist < 6000,
+    id: 'news', when: (g) => g.radio && !g.radioStatic && g.dist > 750 && g.dist < 2600,
     say: [
       ['RADIO', '...and it is one year tonight since the deaths on Route 9.'],
       ['RADIO', 'Police believe the young woman survived the initial collision, and may have lived if help had arrived sooner.'],
@@ -26,15 +26,32 @@ export const BEATS = [
     after: (g) => g.staticBurst(),
   },
   {
-    id: 'glitch', when: (g) => g.dist > 3600,
+    // Someone standing on the verge ahead, in the headlights. Gone before you reach them.
+    id: 'verge-figure', when: (g) => g.dist > 1050,
+    run: (g) => g.vergeFigure(),
+  },
+  {
+    id: 'glitch', when: (g) => g.dist > 1750,
     run: (g) => g.clockGlitch(4),
   },
   {
-    id: 'good-time', when: (g) => g.km >= 113.05,
-    say: [['MARGE', "You're making good time, hon. Your drop's just past kilometre one-sixteen."]],
+    // The CB comes alive on its own, whether the radio is on or not.
+    id: 'cb-voice', when: (g) => g.dist > 2050,
+    run: (g) => g.staticBurst(),
+    say: [['CB', '...hello? ...is anyone on Route 9 tonight?'], ['CB', "...it's so cold out here."]],
+    after: (g) => g.staticBurst(),
   },
   {
-    id: 'drop1-near', when: (g) => g.km >= 115.85 && g.km < 116.15 && g.dropsDone === 0,
+    id: 'good-time', when: (g) => g.dist > 2350,
+    say: [['MARGE', "Hon? Lost you there for a second. Your drop's just past kilometre one-eleven."]],
+  },
+  {
+    // The phone decides you have already arrived somewhere else.
+    id: 'gps-glitch', when: (g) => g.dist > 2650,
+    run: (g) => g.gpsGlitch(3.5),
+  },
+  {
+    id: 'drop1-near', when: (g) => g.km >= 111.05 && g.km < 111.35 && g.dropsDone === 0,
     say: [['MARGE', "That's Lim's store coming up on your left, hon. He'll be long asleep. Parcel goes through the slot by the shutter."]],
     hint: "Night 1 delivery \u00b7 Lim's Sundry Store \u00b7 on the left",
   },
