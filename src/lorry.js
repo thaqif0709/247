@@ -1,13 +1,45 @@
 // The lorry: cab interior, side mirrors, wipers, rain on the windscreen, dashboard and headlights.
 // Lorry space: x right, y up, -z forward. Origin is on the ground under the cab.
 import * as THREE from 'three';
-import { buildHand } from './hands.js';
+import { buildHand, buildCupHand, inCab } from './hands.js';
 
 export const LAYER_MAIN_ONLY = 1;   // cab interior: seen by the driver, not in mirrors
 export const LAYER_MIRROR_ONLY = 2; // things that exist only in the mirrors
 
 // Right-hand drive (Malaysia / UK): the driver sits on the right.
 export const EYE = new THREE.Vector3(0.55, 2.45, 0);
+
+const GRIP_RAISE = 0.12;    // hands sit a touch above nine and three (radians)
+const REACH_UP = 0.96;      // how far a hand rides with the wheel before it regrips (about 55 degrees)
+const REACH_DOWN = 0.6;
+const REGRIP_TIME = 0.25;   // seconds for a hand to swing back and take a fresh grip
+const UPPER_ARM = 0.31, FOREARM = 0.29;
+const UP = new THREE.Vector3(0, 1, 0);
+const CUP_REST = new THREE.Vector3(0.2, 1.957, -0.8);  // grip centre of the cup in its holder
+const CUP_LIFT = 0.008;     // the cup's middle sits this far above the middle of the grip
+const CUP_LIP = CUP_LIFT + 0.057;   // top of the lid, measured from the grip centre
+const ease = (p, a, b) => { const t = Math.min(1, Math.max(0, (p - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// Two-bone arm: the elbow hangs below the line from shoulder to wrist, a little outwards.
+function solveElbow(shoulder, wrist, side, out) {
+  const axis = new THREE.Vector3().subVectors(wrist, shoulder);
+  const dist = axis.length();
+  axis.normalize();
+  const c = Math.min(dist, (UPPER_ARM + FOREARM) * 0.999);
+  const along = (UPPER_ARM * UPPER_ARM - FOREARM * FOREARM + c * c) / (2 * c);
+  const drop = Math.sqrt(Math.max(0, UPPER_ARM * UPPER_ARM - along * along));
+  const pole = new THREE.Vector3(side * 0.45, -1, 0.1);
+  pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+  return out.copy(shoulder).addScaledVector(axis, along * dist / c).addScaledVector(pole, drop);
+}
+// Stretch a unit cylinder (built along +y from its base) between two points.
+function bone(mesh, from, to, dir) {
+  dir.subVectors(to, from);
+  const len = dir.length();
+  mesh.position.copy(from);
+  mesh.quaternion.setFromUnitVectors(UP, dir.normalize());
+  mesh.scale.set(1, len, 1);
+}
 
 function onLayer(obj, layer) { obj.traverse((o) => o.layers.set(layer)); return obj; }
 
@@ -98,7 +130,9 @@ export class Lorry {
     this.wheelInner = wheelInner;
     cab.add(this.wheel);
 
-    // Ray's hands at ten and two. They ride on the wheel; the sleeves run back to his shoulders.
+    // Ray's hands at nine and three. Each sits on a pivot about the steering axis, so it can ride
+    // round with the rim while it grips and be carried back when it lets go; a two-bone arm
+    // (shoulder, elbow, wrist) follows it.
     const skin = new THREE.MeshStandardMaterial({ color: 0x8a6f60, roughness: 0.75 });
     const nail = new THREE.MeshStandardMaterial({ color: 0xa08a80, roughness: 0.4 });
     const sleeve = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.95 });
@@ -106,18 +140,56 @@ export class Lorry {
     this.hands = [];
     this.wheel.updateMatrix();
     const toWheel = this.wheel.matrix.clone().invert();
-    for (const [a, side] of [[2.45, -1], [0.69, 1]]) {
-      const shoulder = new THREE.Vector3(EYE.x + side * 0.24, EYE.y - 0.75, 0.25);
-      // Forearm direction as seen from the wheel, so the wrist leaves the hand towards the elbow.
-      const armDir = shoulder.clone().applyMatrix4(toWheel)
-        .sub(new THREE.Vector3(Math.cos(a) * 0.17, Math.sin(a) * 0.17, 0.04)).normalize();
-      const { group, wrist } = buildHand(a, side, 0.22, 0.022, skin, nail, armDir);
-      wheelInner.add(group);
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.034, 1, 12).translate(0, 0.5, 0), sleeve);
+    for (const [a, side] of [[Math.PI - GRIP_RAISE, -1], [GRIP_RAISE, 1]]) {
+      const shoulder = new THREE.Vector3(EYE.x + side * 0.2, EYE.y - 0.3, 0.04);
+      // Roughly where the wrist will be, to find which way the forearm leaves the hand.
+      const out = new THREE.Vector3(Math.cos(a), Math.sin(a), 0);
+      const wristGuess = out.clone().multiplyScalar(0.231)
+        .add(new THREE.Vector3(-Math.sin(a), Math.cos(a), 0).multiplyScalar(-0.034 * side));
+      wristGuess.z = 0.082;
+      const elbow = solveElbow(shoulder, wristGuess.clone().applyMatrix4(this.wheel.matrix), side, new THREE.Vector3());
+      const armDir = elbow.applyMatrix4(toWheel).sub(wristGuess).normalize();
+      const { group, wrist, grip, open, basis } = buildHand(a, side, 0.22, 0.022, skin, nail, armDir);
+      const pivot = new THREE.Group();
+      pivot.add(group);
+      this.wheel.add(pivot);
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1, 12).translate(0, 0.5, 0), sleeve);
+      const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.034, 1, 12).translate(0, 0.5, 0), sleeve);
+      const joint = new THREE.Mesh(new THREE.SphereGeometry(0.0505, 12, 8), sleeve);
       const armCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.0355, 0.06, 12).translate(0, 0.022, 0), cuff);
-      cab.add(arm, armCuff);
-      this.hands.push({ wrist, arm, cuff: armCuff, shoulder });
+      cab.add(upper, fore, joint, armCuff);
+      this.hands.push({
+        side, out, pivot, group, wrist, grip, open, basis, shoulder, upper, fore, joint, cuff: armCuff,
+        phi: 0, moving: false, away: false, t: 0, from: 0, to: 0, dur: REGRIP_TIME,
+      });
     }
+    this.wheelAngle = 0;
+    this.wheelStill = 0;
+
+    // A paper cup of coffee in a holder on the dash, within a lean of the left hand, and the
+    // left hand's grip for it. `carry` is the frame the cup and that hand share while held.
+    const paper = inCab(new THREE.MeshStandardMaterial({ color: 0xcfc8b8, roughness: 0.9 }));
+    const lidMat = inCab(new THREE.MeshStandardMaterial({ color: 0x3a3430, roughness: 0.6 }));
+    const cup = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.034, 0.09, 18), paper);
+    body.position.y = CUP_LIFT;
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.042, 0.012, 18), lidMat);
+    lid.position.y = CUP_LIFT + 0.051;
+    cup.add(body, lid);
+    cup.position.copy(CUP_REST);
+    const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.008, 18), darker);
+    holder.position.set(CUP_REST.x, 1.924, CUP_REST.z);
+    const carry = new THREE.Group();
+    const cupHand = buildCupHand(-1, 0.0378, skin, nail);
+    carry.add(cupHand.group);
+    carry.visible = false;
+    cab.add(cup, holder, carry);
+    this.cup = cup;
+    this.carry = carry;
+    this.carryWrist = cupHand.wrist;
+    // Where `carry` would have to be for the cup-grip hand to lie over the left wheel hand.
+    this.carryOnWheel = this.hands[0].basis.clone().multiply(cupHand.basis.clone().invert());
+    this.drink = 0;
 
     // Thermos on the dash.
     const thermos = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 10),
@@ -318,22 +390,130 @@ export class Lorry {
     };
   }
 
-  // Point each sleeve from the shoulder to its hand on the wheel.
-  updateHands() {
-    const w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
-    this.group.updateMatrixWorld();
+  // Hands and arms. A gripping hand turns with the wheel; once it has been carried too far
+  // from nine or three it lets go, swings back and takes a fresh grip (push-pull steering).
+  // One hand always stays on the wheel.
+  updateHands(dt = 1 / 60) {
+    const angle = this.wheelInner.rotation.z;
+    const turned = angle - this.wheelAngle;
+    this.wheelAngle = angle;
+    const rate = dt > 0 ? turned / dt : 0;
+    this.wheelStill = Math.abs(rate) < 0.25 ? this.wheelStill + dt : 0;
+
+    const drinking = this.drink > 0 && this.drink < 1;
+    const left = this.hands[0];
+    if (drinking) { left.moving = false; left.away = true; }
+    else if (left.away) { left.away = false; left.phi = 0; }
+
+    for (const h of this.hands) if (!h.moving && !h.away) h.phi += turned;
     for (const h of this.hands) {
-      h.wrist.getWorldPosition(w);
-      this.group.worldToLocal(w);
-      dir.subVectors(h.shoulder, w);
-      const len = dir.length();
-      dir.normalize();
-      h.arm.position.copy(w);
-      h.arm.quaternion.setFromUnitVectors(up, dir);
-      h.arm.scale.set(1, len, 1);
-      h.cuff.position.copy(w);
-      h.cuff.quaternion.copy(h.arm.quaternion);
+      if (h.away || h.moving || this.hands.some((o) => o.moving)) continue;
+      // A hand being carried down towards six o'clock lets go sooner than one going up.
+      const down = h.phi * h.side < 0;
+      const excess = Math.abs(h.phi) - (down ? REACH_DOWN : REACH_UP);
+      let to = null;
+      if (excess > 0) {
+        // Still turning the same way: reach past home so there is a full pull to come.
+        const sameWay = Math.abs(rate) > 0.3 && Math.sign(rate) === Math.sign(h.phi);
+        to = sameWay ? -Math.sign(h.phi) * (down ? 0.5 : 0.3) : 0;
+      } else if (this.wheelStill > 0.45 && Math.abs(h.phi) > 0.14) {
+        to = 0;   // wheel held steady: settle back to nine and three
+      }
+      if (to !== null) {
+        h.moving = true; h.t = 0; h.from = h.phi; h.to = to;
+        // Quicker when the wheel is spinning fast, so the other hand is not carried too far.
+        h.dur = Math.min(REGRIP_TIME, 0.4 / Math.max(Math.abs(rate), 1e-3));
+      }
     }
+
+    const w = new THREE.Vector3(), elbow = new THREE.Vector3(), dir = new THREE.Vector3();
+    for (const h of this.hands) {
+      let lift = 0;
+      if (h.moving) {
+        h.t += dt / h.dur;
+        if (h.t >= 1) { h.moving = false; h.phi = h.to; }
+        else {
+          const u = h.t * h.t * (3 - 2 * h.t);
+          h.phi = h.from + (h.to - h.from) * u;
+          lift = Math.pow(Math.sin(Math.PI * h.t), 0.6);
+        }
+      }
+      let shown = true;
+      if (h.away) {
+        // Off for a coffee: let go at the start, come back to nine o'clock at the end.
+        const p = this.drink;
+        if (p > 0.9) h.phi = 0;
+        lift = p < 0.5 ? ease(p, 0, 0.06) : 1 - ease(p, 0.96, 1);
+        shown = p < 0.06 || p > 0.96;
+      }
+      h.grip.visible = shown && !h.moving && !h.away;
+      h.open.visible = shown && (h.moving || h.away);
+      h.pivot.rotation.z = h.phi;
+      // Letting go: the hand comes off the outer edge of the rim, a little towards the driver.
+      h.group.position.copy(h.out).multiplyScalar(0.04 * lift);
+      h.group.position.z = 0.014 * lift;
+    }
+
+    this.group.updateMatrixWorld();
+    if (drinking) this.carryCup(this.drink);
+    else if (this.carry.visible) { this.carry.visible = false; this.cup.position.copy(CUP_REST); this.cup.quaternion.identity(); }
+    const shoulder = new THREE.Vector3();
+    for (const h of this.hands) {
+      (h.away && this.carry.visible ? this.carryWrist : h.wrist).getWorldPosition(w);
+      this.group.worldToLocal(w);
+      // Reaching further than the arm goes, he leans: the shoulder follows the hand.
+      shoulder.copy(h.shoulder);
+      const over = w.distanceTo(shoulder) - (UPPER_ARM + FOREARM) * 0.97;
+      if (over > 0) shoulder.addScaledVector(dir.subVectors(w, shoulder).normalize(), over);
+      solveElbow(shoulder, w, h.side, elbow);
+      bone(h.upper, shoulder, elbow, dir);
+      bone(h.fore, w, elbow, dir);
+      h.joint.position.copy(elbow);
+      h.cuff.position.copy(w);
+      h.cuff.quaternion.copy(h.fore.quaternion);
+    }
+  }
+
+  // Coffee: p runs 0 to 1 over the drink; 0 (or 1) means no drink in progress.
+  setDrink(p) { this.drink = p; }
+
+  // Moves the left hand's cup grip (and the cup, once grabbed) for drink progress p:
+  // wheel -> holder -> mouth (tipped) -> holder -> wheel.
+  carryCup(p) {
+    const left = this.hands[0], carry = this.carry;
+    carry.visible = p >= 0.06 && p <= 0.96;
+    if (!carry.visible) { this.cup.position.copy(CUP_REST); this.cup.quaternion.identity(); return; }
+
+    // The three places the grip can be: over the wheel hand, round the cup in its holder, at the mouth.
+    const m = new THREE.Matrix4(), s = new THREE.Vector3();
+    const wheelP = new THREE.Vector3(), wheelQ = new THREE.Quaternion();
+    left.group.updateWorldMatrix(true, false);
+    m.copy(this.group.matrixWorld).invert().multiply(left.group.matrixWorld).multiply(this.carryOnWheel).decompose(wheelP, wheelQ, s);
+    const restQ = new THREE.Quaternion().setFromAxisAngle(UP, 0.2);
+    // At the mouth the lip of the cup stays put and the cup tips up about it.
+    const tip = 1.05 * ease(p, 0.44, 0.54) * (1 - ease(p, 0.62, 0.72));
+    const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tip);
+    const mouthP = new THREE.Vector3(0, CUP_LIP, 0.04).applyQuaternion(tilt).negate().add(new THREE.Vector3(-0.005, -0.065, -0.1));
+    mouthP.applyQuaternion(this.head.quaternion).add(this.head.position);
+    const mouthQ = this.head.quaternion.clone().multiply(tilt).multiply(new THREE.Quaternion().setFromAxisAngle(UP, -1.0));
+
+    let k, hop = 0;
+    if (p < 0.28) {            // reach across and take hold
+      k = ease(p, 0.06, 0.24); hop = 0.05;
+      carry.position.lerpVectors(wheelP, CUP_REST, k); carry.quaternion.slerpQuaternions(wheelQ, restQ, k);
+    } else if (p < 0.88) {     // up to the mouth, sip, and back down
+      k = ease(p, 0.28, 0.46) * (1 - ease(p, 0.7, 0.88));
+      carry.position.lerpVectors(CUP_REST, mouthP, k); carry.quaternion.slerpQuaternions(restQ, mouthQ, k);
+    } else {                   // let go, back to the wheel
+      k = ease(p, 0.9, 0.96); hop = 0.05;
+      carry.position.lerpVectors(CUP_REST, wheelP, k); carry.quaternion.slerpQuaternions(restQ, wheelQ, k);
+    }
+    carry.position.y += hop * Math.sin(Math.PI * k);
+    carry.updateMatrixWorld(true);
+
+    const held = p >= 0.24 && p <= 0.88;
+    this.cup.position.copy(held ? carry.position : CUP_REST);
+    this.cup.quaternion.copy(held ? carry.quaternion : restQ.identity());
   }
 
   setRadioLight(on) { this.radioDisplayMat.color.setHex(on ? 0xffa040 : 0x4a2408); }

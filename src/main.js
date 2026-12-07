@@ -54,7 +54,7 @@ const g = {
   stoppedTime: 0, stopEvents: 0, knocked: false,
   blinkT: 0, blinkDur: 0, micro: 0, crashT: 0, crashes: 0, glitchT: 0, dread: 0,
   history: [], histTimer: 0, done: new Set(), paused: true, started: false,
-  juneT: -1, look: { yaw: 0, pitch: 0 },
+  juneT: -1, look: { yaw: 0, pitch: 0 }, drink: -1, drinkTilt: 0, drinkSipped: false,
   startS: START_S,
   get dist() { return this.s - this.startS; },
   get km() { return kmAt(this.s); },
@@ -117,11 +117,45 @@ function toggleRadio() { g.radio = !g.radio; lorry.setRadioLight(g.radio); audio
 function toggleBeams() { lorry.setHighBeams(!lorry.highBeams); audio.click(); }
 function toggleWindow() { g.window = !g.window; lorry.sideGlass.visible = !g.window; audio.ready && audio.burst({ freq: 300, type: 'bandpass', q: 1, dur: 0.6, vol: 0.15, attack: 0.2 }); }
 
+// Drinking takes a few seconds: the left hand leaves the wheel, brings the paper cup up,
+// Ray tips his head back to drink (losing sight of the road), then puts it back.
+const DRINK = 3.6;
+
+// Bottom-left status panel: lit lamps for what's on, plus the controls.
+let hudKey = '';
+function updateHud() {
+  const state = [lorry.highBeams, lorry.wipersOn, g.radio, g.window, g.cups, g.drink >= 0, $('start').hidden].join();
+  if (state === hudKey) return;
+  hudKey = state;
+  $('hud').hidden = !$('start').hidden;
+  $('hud-beam').classList.toggle('on', !!lorry.highBeams);
+  $('hud-wipers').classList.toggle('on', !!lorry.wipersOn);
+  $('hud-radio').classList.toggle('on', !!g.radio);
+  $('hud-window').classList.toggle('on', !!g.window);
+  $('hud-coffee').classList.toggle('on', g.cups > 0 && g.drink < 0);
+  $('hud-cups').textContent = g.drink >= 0 ? 'Drinking...' : g.cups ? `Coffee ${g.cups}` : 'Coffee empty';
+}
 function drinkCoffee() {
+  if (g.drink >= 0) return;
   if (g.cups <= 0) { subs.hint('The thermos is empty.'); return; }
-  g.cups--; g.fatigue = Math.max(0, g.fatigue - 0.3);
-  audio.sip();
-  subs.hint(`Lukewarm coffee from the thermos. ${g.cups} ${g.cups === 1 ? 'cup' : 'cups'} left.`, 4);
+  g.cups--; g.drink = 0; g.drinkSipped = false;
+}
+function updateDrink(dt) {
+  if (g.drink < 0) { g.drinkTilt = 0; return; }
+  g.drink += dt;
+  const p = Math.min(1, g.drink / DRINK);
+  const ss = THREE.MathUtils.smoothstep;
+  g.drinkTilt = ss(p, 0.3, 0.46) * (1 - ss(p, 0.68, 0.86));
+  if (!g.drinkSipped && p > 0.5) {
+    g.drinkSipped = true;
+    g.fatigue = Math.max(0, g.fatigue - 0.3);
+    audio.sip();
+  }
+  lorry.setDrink?.(p);
+  if (p >= 1) {
+    g.drink = -1; lorry.setDrink?.(0);
+    subs.hint(`Lukewarm coffee from the thermos. ${g.cups} ${g.cups === 1 ? 'cup' : 'cups'} left.`, 4);
+  }
 }
 
 const paletteKeys = Object.keys(PALETTES);
@@ -200,7 +234,7 @@ function step(dt) {
     const want = roadYaw(g.s + 15) + (g.lat - LANE) * 0.08;
     target = THREE.MathUtils.clamp((want - g.yaw) * 6 - g.steer * 0.5, -1, 1);
   }
-  if (target) g.steer = THREE.MathUtils.clamp(g.steer + target * dt * 1.2, -1, 1);
+  if (target) g.steer = THREE.MathUtils.clamp(g.steer + target * dt * (g.drink >= 0 ? 0.55 : 1.2), -1, 1); // one hand while drinking
   else g.steer -= Math.sign(g.steer) * Math.min(Math.abs(g.steer), dt * 1.8);
   // Fatigue drift: the lorry wanders when Ray is tired.
   const drift = g.fatigue > 0.45 ? Math.sin(g.time * 0.41) * Math.sin(g.time * 0.17 + 1.3) * (g.fatigue - 0.45) * 0.55 : 0;
@@ -275,10 +309,12 @@ function step(dt) {
   lorry.group.rotation.y = g.yaw;
   lorry.group.rotation.z = THREE.MathUtils.clamp(-yawRate * 0.05, -0.02, 0.02);
   lorry.wheelInner.rotation.z = g.steer * 2.4;
-  lorry.updateHands();
+  updateDrink(dt);
+  lorry.updateHands(dt);
   const shake = (g.speed / 28) * 0.004 + (g.offRoad ? 0.025 * Math.min(1, g.speed / 10) : 0);
   lorry.head.position.set(EYE.x + (Math.random() - 0.5) * shake, EYE.y + (Math.random() - 0.5) * shake, EYE.z);
-  lorry.head.rotation.set(g.look.pitch, g.look.yaw, 0);
+  // Tipping the head back to drink: up and slightly to the side, away from the road.
+  lorry.head.rotation.set(g.look.pitch + g.drinkTilt * 0.62, g.look.yaw * (1 - g.drinkTilt * 0.5), g.drinkTilt * 0.08);
   // Focus: hold right mouse or Space to narrow the view (for reading mirrors and signs).
   const fov = keys.Focus || keys.Space ? 30 : 68;
   if (Math.abs(lorry.camera.fov - fov) > 0.1) { lorry.camera.fov += (fov - lorry.camera.fov) * Math.min(1, dt * 8); lorry.camera.updateProjectionMatrix(); }
@@ -384,6 +420,7 @@ function frame(now) {
     rain.update(dt, lorry.group.position, -Math.sin(g.yaw) * 12, -Math.cos(g.yaw) * 12, -Math.sin(g.yaw), -Math.cos(g.yaw));
     lorry.drawDashboard(dt, { kmh: 43, clock: '1:12', km: g.km });
   }
+  updateHud();
   $('debug').textContent = `km/h ${(g.speed * 3.6).toFixed(0)}  km ${g.km.toFixed(2)}  lane ${g.lat.toFixed(2)}  fatigue ${g.fatigue.toFixed(2)}  cups ${g.cups}  look ${g.look.yaw.toFixed(2)}  chunks ${road.chunks.size}`;
   render();
   requestAnimationFrame(frame);

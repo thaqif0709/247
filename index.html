@@ -64,6 +64,22 @@
     #card ol { margin: 18px 0 8px; padding-left: 64px; }
     #card p { margin: 0 24px; font-size: 0.7em; opacity: 0.7; }
     #card[hidden], #prompt[hidden] { display: none; }
+    /* Cab status and controls, bottom left. */
+    #hud {
+      position: fixed; left: 16px; bottom: 16px; padding: 10px 12px; display: grid; grid-template-columns: auto auto auto; gap: 7px 10px;
+      align-items: center; font-size: clamp(7px, 0.7vw, 9px); line-height: 1; background: color-mix(in srgb, var(--ink) 80%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 80%, transparent); pointer-events: none;
+    }
+    #hud[hidden] { display: none; }
+    #hud .lamp { width: 8px; height: 8px; background: var(--mid); }
+    #hud .on .lamp { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+    #hud .row { display: contents; }
+    #hud .row.on > * { opacity: 1; }
+    #hud .row:not(.on) > * { opacity: 0.5; }
+    #hud b { color: var(--accent); font-weight: normal; text-align: right; }
+    #hud hr { grid-column: 1 / -1; width: 100%; border: 0; border-top: 2px solid var(--mid); margin: 2px 0; }
+    #hud .ctl { grid-column: 2 / -1; display: flex; justify-content: space-between; gap: 10px; opacity: 0.6; }
+    @media (min-width: 900px) { #sub { left: 250px; } }
   </style>
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
 </head>
@@ -74,6 +90,18 @@
   <div id="debug" hidden></div>
   <div id="dot"></div>
   <div id="prompt" hidden></div>
+  <div id="hud" hidden>
+    <div class="row" id="hud-beam"><span class="lamp"></span><span>High beam</span><b>H</b></div>
+    <div class="row" id="hud-wipers"><span class="lamp"></span><span>Wipers</span><b>F</b></div>
+    <div class="row" id="hud-radio"><span class="lamp"></span><span>Radio</span><b>R</b></div>
+    <div class="row" id="hud-window"><span class="lamp"></span><span>Window</span><b>Q</b></div>
+    <div class="row on" id="hud-coffee"><span class="lamp"></span><span id="hud-cups">Coffee 3</span><b>C</b></div>
+    <hr>
+    <span></span><span class="ctl"><span>Drive / brake</span><b>W S</b></span>
+    <span></span><span class="ctl"><span>Steer</span><b>A D</b></span>
+    <span></span><span class="ctl"><span>Use</span><b>E</b></span>
+    <span></span><span class="ctl"><span>Focus</span><b>Space</b></span>
+  </div>
   <div id="card" hidden>
     <header>HALLOWAY FREIGHT · DRIVER RULES</header>
     <ol>

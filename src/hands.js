@@ -1,4 +1,4 @@
-// Ray's hands, gripping the steering wheel at ten and two.
+// Ray's hands, gripping the steering wheel at nine and three.
 //
 // Each hand is sculpted as one continuous skin: the bones (metacarpals, phalanges, thumb,
 // wrist) are laid out around the rim as tapered capsules, blended into a single signed
@@ -22,6 +22,8 @@ const PHALANX = [0.046, 0.028, 0.023]; // proximal, middle, distal of the middle
 const OBLIQUE = 0.42;   // how far the hand is turned across the rim (radians)
 const LIFT = 0.2;       // how far the heel of the hand rises off the wheel
 const DRIFT = 0.16;     // fingers slant along the rim as they wrap
+const ROLL = 0.55;      // the whole grip is rolled round the rim tube: palm on the outer edge,
+                        // fingers behind the wheel, thumb across the front face
 
 // ---- signed distance helpers -------------------------------------------------------------
 
@@ -63,14 +65,17 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 // Canonical grip frame: origin on the rim's centre line at the grip, x along the rim towards
 // the thumb (12 o'clock), y outwards from the wheel centre, z towards the driver.
 
-function sculpt(R, r, arm) {
+function sculpt(R, r, arm, pose) {
+  const open = pose === 'open', cup = pose === 'cup';
   // Point at angle theta round the rim tube (0 = driver side, 90deg = outer edge, 180deg = far
   // side, negative = inner edge), `rad` from the tube centre, `s` metres along the rim.
   const around = (theta, rad, s = 0) => {
+    theta += ROLL;
     const phi = s / R, o = rad * Math.sin(theta);
     return [(R + o) * Math.sin(phi), (R + o) * Math.cos(phi) - R, rad * Math.cos(theta)];
   };
   const radial = (theta, s = 0) => {
+    theta += ROLL;
     const phi = s / R;
     return [Math.sin(theta) * Math.sin(phi), Math.sin(theta) * Math.cos(phi), Math.cos(theta)];
   };
@@ -87,7 +92,7 @@ function sculpt(R, r, arm) {
     const rads = [f.r, f.r * 0.95, f.r * 0.89, f.r * 0.8];
     // Bones are straight, so each phalanx lies tangent to the rim and the joints stand proud.
     let theta = f.th, rho = knuckleRad, s = f.x, travelled = 0;
-    const pts = [around(theta, rho, s)];
+    const polar = [[theta, rho]];
     for (let j = 0; j < 3; j++) {
       let nextRho, dTheta;
       const a = Math.sqrt(Math.max(0, rho * rho - c * c));
@@ -100,9 +105,15 @@ function sculpt(R, r, arm) {
         const cs = (rho * rho + nextRho * nextRho - L[j] * L[j]) / (2 * rho * nextRho);
         dTheta = Math.acos(Math.max(-1, Math.min(1, cs)));
       }
-      theta += dTheta; rho = nextRho; travelled += L[j];
-      pts.push(around(theta, rho, s + travelled * DRIFT));
+      theta += dTheta; rho = nextRho;
+      polar.push([theta, rho]);
     }
+    if (open) uncurl(polar, L);
+    const pts = polar.map(([th, rh], j) => {
+      const p = around(th, rh, s + travelled * DRIFT);
+      travelled += L[j] || 0;
+      return p;
+    });
     const list = [];
     for (let j = 0; j < 3; j++) list.push(cone(pts[j], pts[j + 1], rads[j], rads[j + 1]));
     // Knuckle head and a slight swelling at the middle joint.
@@ -116,7 +127,8 @@ function sculpt(R, r, arm) {
 
   // Palm frame: D runs from the knuckles to the wrist, Lt towards the thumb, N out of the back.
   const ref = around(0.17, knuckleRad, 0);
-  const D = norm([-Math.sin(OBLIQUE), -Math.cos(OBLIQUE) * Math.cos(LIFT), Math.cos(OBLIQUE) * Math.sin(LIFT)]);
+  const dy = -Math.cos(OBLIQUE) * Math.cos(LIFT), dz = Math.cos(OBLIQUE) * Math.sin(LIFT);
+  const D = norm([-Math.sin(OBLIQUE), dy * Math.cos(ROLL) + dz * Math.sin(ROLL), dz * Math.cos(ROLL) - dy * Math.sin(ROLL)]);
   const Lt = norm(add([1, 0, 0], D, -D[0]));
   const N = cross(D, Lt);
   const at = (d, l, n) => add(add(add(ref, D, d), Lt, l), N, n);
@@ -130,12 +142,13 @@ function sculpt(R, r, arm) {
   // Heel of the hand on the little-finger side.
   palm.push(cone(at(0.064, -0.019, -0.006), at(0.022, -0.026, -0.004), 0.0125, 0.0095));
 
-  // Thumb: metacarpal from the base of the palm, then two phalanges hooked round the inside
-  // of the rim.
+  // Thumb: metacarpal from the base of the palm, then two phalanges lying across the front
+  // face of the rim.
   const t0 = at(0.064, 0.021, -0.007);
-  const t1 = around(-0.60, r + 0.0135, 0.047);
-  const t2 = around(-1.15, r + 0.0120, 0.069);
-  const t3 = around(-1.85, r + 0.0100, 0.081);
+  // (Round a cup the thumb wraps the other way to the fingers instead.)
+  const t1 = cup ? around(-0.60, r + 0.0135, 0.038) : around(-0.60, r + 0.0135, 0.047);
+  const t2 = cup ? around(-1.12, r + 0.0120, 0.046) : around(-0.95, r + 0.0120, 0.074);
+  const t3 = cup ? around(-1.66, r + 0.0100, 0.050) : around(-1.30, r + 0.0100, 0.097);
   palm.push(cone(t0, t1, 0.0150, 0.0116));
   // Web of skin between thumb and index.
   palm.push(cone(add(add(t0, t1, 0.5), t0, -0.5), add(add(knuckles[0], D, 0.022), Lt, 0.002), 0.0085, 0.0085));
@@ -147,7 +160,7 @@ function sculpt(R, r, arm) {
   nails.push({ tip: t3, from: t2, r: 0.0092 });
 
   // Wrist: an oval stub that leaves the palm in the direction of the forearm.
-  const A = norm(arm);
+  const A = norm(arm || add(D, [-0.3, 0, 0], 1));
   const wc = at(0.082, -0.001, 0.0005);
   const Lw = norm(add(Lt, A, -dot(Lt, A)));
   for (const sgn of [-1, 1]) {
@@ -166,7 +179,8 @@ function sculpt(R, r, arm) {
     return d;
   };
   // Skin pressed against the rim: never inside it.
-  const field = (x, y, z) => Math.max(flesh(x, y, z), RIM_GAP - rim(x, y, z));
+  // (The open hand is only shown lifted clear of the rim, so it is left whole.)
+  const field = open ? flesh : (x, y, z) => Math.max(flesh(x, y, z), RIM_GAP - rim(x, y, z));
   const occluder = (x, y, z) => Math.min(flesh(x, y, z), rim(x, y, z));
 
   // Bounds.
@@ -180,6 +194,20 @@ function sculpt(R, r, arm) {
     }
   }
   return { field, occluder, lo, hi, wrist, nails: nailPlates(nails, field, R), rim };
+}
+
+// Relaxes a gripping finger into a loose curl for the moment the hand lets go of the rim.
+// `polar` holds the joints as [angle round the tube, distance from its centre].
+function uncurl(polar, L) {
+  const pt = polar.map(([th, rh]) => [rh * Math.sin(th), rh * Math.cos(th)]);
+  const dir = [0, 1, 2].map((j) => Math.atan2(pt[j + 1][1] - pt[j][1], pt[j + 1][0] - pt[j][0]));
+  const bend = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  const b1 = bend(dir[0], dir[1]), b2 = bend(dir[1], dir[2]);
+  const d0 = dir[0] - Math.sign(b1) * 0.45, d1 = d0 + b1 * 0.4, d2 = d1 + b2 * 0.4;
+  [d0, d1, d2].forEach((d, j) => {
+    pt[j + 1] = [pt[j][0] + Math.cos(d) * L[j], pt[j][1] + Math.sin(d) * L[j]];
+    polar[j + 1] = [Math.atan2(pt[j + 1][0], pt[j + 1][1]), Math.hypot(pt[j + 1][0], pt[j + 1][1])];
+  });
 }
 
 // Fingernails: small plates laid onto the skin over the back of each fingertip.
@@ -310,7 +338,7 @@ function mesh(field, occluder, lo, hi) {
 // The hands are inside the cab, but nothing in the scene casts shadows, so far-off point
 // lights (the trailer's tail lamp, twelve metres behind) would shine straight through the
 // bodywork and stain the skin red. Skin only takes point light from close by.
-function inCab(material) {
+export function inCab(material) {
   material.onBeforeCompile = (shader) => {
     const call = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -324,37 +352,19 @@ function inCab(material) {
 }
 
 const cache = new Map();
-function canonicalHand(R, r, arm) {
-  const key = [R, r, ...arm.map((v) => v.toFixed(2))].join(',');
+function canonicalHand(R, r, arm, pose) {
+  const key = [R, r, pose, ...(arm || []).map((v) => v.toFixed(2))].join(',');
   if (!cache.has(key)) {
-    const s = sculpt(R, r, arm);
+    const s = sculpt(R, r, arm, pose);
     cache.set(key, { ...mesh(s.field, s.occluder, s.lo, s.hi), wrist: s.wrist, nails: s.nails });
   }
   return cache.get(key);
 }
 
-/**
- * Builds one hand in the steering wheel's own space.
- * @param a      angle of the grip on the rim (radians; 0 = 3 o'clock)
- * @param side   -1 left hand, +1 right hand
- * @param R      rim radius, r: rim tube radius
- * @param armDir optional direction from the wrist towards the elbow, in wheel space
- * @returns { group, wrist } — wrist is where the sleeve attaches
- */
-export function buildHand(a, side, R, r, skin, nail, armDir) {
-  const group = new THREE.Group();
-  const u = new THREE.Vector3(Math.cos(a), Math.sin(a), 0);          // outward from the wheel centre
-  const n = new THREE.Vector3(0, 0, 1);                               // towards the driver
-  const x = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0).multiplyScalar(side > 0 ? 1 : -1); // towards 12 o'clock
-  const basis = new THREE.Matrix4().makeBasis(x, u, n).setPosition(u.clone().multiplyScalar(R));
+// Turns a sculpt from the canonical frame into meshes placed by `basis` (which may mirror it).
+function skinned(hand, basis, skin, nail) {
+  const pose = new THREE.Group();
   const mirrored = basis.determinant() < 0;
-
-  // Forearm direction in the canonical grip frame.
-  const arm = armDir
-    ? [armDir.dot(x), armDir.dot(u), armDir.dot(n)]
-    : [-0.8, -0.56, 0.2];
-  const hand = canonicalHand(R, r, arm);
-
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(hand.pos.slice(), 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(hand.nor.slice(), 3));
@@ -364,10 +374,9 @@ export function buildHand(a, side, R, r, skin, nail, armDir) {
   geo.setIndex(idx);
   geo.applyMatrix4(basis);
   geo.computeBoundingSphere();
-
   const mat = inCab(skin.clone());
   mat.vertexColors = true;
-  group.add(new THREE.Mesh(geo, mat));
+  pose.add(new THREE.Mesh(geo, mat));
 
   if (nail) {
     const ng = new THREE.BufferGeometry();
@@ -380,11 +389,60 @@ export function buildHand(a, side, R, r, skin, nail, armDir) {
     ng.setAttribute('position', new THREE.BufferAttribute(np, 3));
     ng.setAttribute('normal', new THREE.BufferAttribute(hand.nails.nor.slice(), 3));
     ng.applyMatrix4(basis);
-    group.add(new THREE.Mesh(ng, inCab(nail.clone())));
+    pose.add(new THREE.Mesh(ng, inCab(nail.clone())));
   }
+  return pose;
+}
 
+/**
+ * The same hand wrapped round an upright cup of the given radius: fingers round the far side,
+ * thumb round the near side. Built in the cup's own space: origin on the cup's axis at the
+ * middle of the grip, +y up the cup, the palm on the -x side (left hand) and the wrist
+ * towards +z.
+ * @returns { group, wrist, basis } — basis maps the canonical grip frame into this space
+ */
+export function buildCupHand(side, radius, skin, nail) {
+  const m = side > 0 ? -1 : 1;
+  const basis = new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.66 * m, 0, -0.75), new THREE.Vector3(-0.75 * m, 0, 0.66));
+  const hand = canonicalHand(1000, radius, null, 'cup');
+  const group = skinned(hand, basis, skin, nail);
   const wrist = new THREE.Object3D();
   wrist.position.set(...hand.wrist).applyMatrix4(basis);
   group.add(wrist);
-  return { group, wrist };
+  return { group, wrist, basis };
+}
+
+/**
+ * Builds one hand in the steering wheel's own space.
+ * @param a      angle of the grip on the rim (radians; 0 = 3 o'clock)
+ * @param side   -1 left hand, +1 right hand
+ * @param R      rim radius, r: rim tube radius
+ * @param armDir optional direction from the wrist towards the elbow, in wheel space
+ * @returns { group, wrist, grip, open } — wrist is where the sleeve attaches; `grip` and `open`
+ *          are the closed and relaxed poses (show one at a time)
+ */
+export function buildHand(a, side, R, r, skin, nail, armDir) {
+  const group = new THREE.Group();
+  const u = new THREE.Vector3(Math.cos(a), Math.sin(a), 0);          // outward from the wheel centre
+  const n = new THREE.Vector3(0, 0, 1);                               // towards the driver
+  const x = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0).multiplyScalar(side > 0 ? 1 : -1); // towards 12 o'clock
+  const basis = new THREE.Matrix4().makeBasis(x, u, n).setPosition(u.clone().multiplyScalar(R));
+
+  // Forearm direction in the canonical grip frame.
+  const arm = armDir
+    ? [armDir.dot(x), armDir.dot(u), armDir.dot(n)]
+    : [-0.8, -0.56, 0.2];
+  const grip = canonicalHand(R, r, arm, 'grip');
+  const poses = [grip, canonicalHand(R, r, arm, 'open')].map((hand) => {
+    const pose = skinned(hand, basis, skin, nail);
+    group.add(pose);
+    return pose;
+  });
+  poses[1].visible = false;
+
+  const wrist = new THREE.Object3D();
+  wrist.position.set(...grip.wrist).applyMatrix4(basis);
+  group.add(wrist);
+  return { group, wrist, grip: poses[0], open: poses[1], basis };
 }

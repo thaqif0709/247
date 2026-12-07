@@ -59,4 +59,7 @@ To share it online, turn on GitHub Pages for this repo (Settings → Pages → d
 - **Looking around the cab:** the CB radio overhead, the wiper and light stalks, the driver's window, the thermos, the rules card and the mirrors all show a prompt when you look at them.
 - **Windscreen water:** small drops stick; bigger ones slide down in fits and starts, swallowing drops in their path and leaving a trail. At speed the wind pushes them up the glass. The wipers clear what they sweep.
 - **Streetlights:** short stretches of orange sodium lamps, some flickering or dead, then darkness again.
+- **Hands:** they grip at 9 and 3, and on hard turns they let go one at a time and grip again further round.
+- **Coffee:** drinking takes a few seconds. Your left hand brings the paper cup up, you tip your head back, and the road is out of sight for a moment. Steering is slower with one hand.
+- **Status panel** (bottom left): lamps for high beam, wipers, radio and window, cups left, and the main controls.
 - **Lanes and units:** the lorry keeps left, Malaysia/UK style, and distances are in kilometres.
