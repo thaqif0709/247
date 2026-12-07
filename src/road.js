@@ -5,8 +5,8 @@ import * as THREE from 'three';
 export const LANE_W = 3.6;          // one lane
 export const ROAD_HALF = 4.5;       // lane + shoulder
 export const CHUNK = 120;           // metres per chunk
-export const MILE = 1609.344;
-export const START_MILE = 110;      // mile marker at s = 0
+export const KM = 1000;
+export const START_KM = 108;        // kilometre marker at s = 0
 const STEP = 3;                     // ribbon resolution in metres
 
 // Centre line of the road: gentle curves from a sum of sines.
@@ -30,7 +30,7 @@ export function lateralOf(x, z) {
   const s = -z;
   return (x - roadX(s)) / Math.hypot(1, roadSlope(s));
 }
-export function mileAt(s) { return START_MILE + s / MILE; }
+export function kmAt(s) { return START_KM + s / KM; }
 
 function rng(seed) {
   return function () {
@@ -94,19 +94,21 @@ function makeAsphaltTexture() {
 }
 
 const signCache = new Map();
-function mileSignTexture(mile) {
-  if (signCache.has(mile)) return signCache.get(mile);
+// Malaysian-style kilometre post: white plate, black numbers.
+function kmSignTexture(km) {
+  if (signCache.has(km)) return signCache.get(km);
   const c = document.createElement('canvas');
   c.width = 64; c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#0f5a2e'; g.fillRect(0, 0, 64, 128);
-  g.strokeStyle = '#e8eadf'; g.lineWidth = 4; g.strokeRect(4, 4, 56, 120);
-  g.fillStyle = '#e8eadf'; g.textAlign = 'center';
-  g.font = 'bold 15px monospace'; g.fillText('MILE', 32, 34);
-  g.font = 'bold 26px monospace'; g.fillText(String(mile), 32, 76);
+  g.fillStyle = '#e8eadf'; g.fillRect(0, 0, 64, 128);
+  g.fillStyle = '#d8a520'; g.fillRect(0, 0, 64, 22);
+  g.strokeStyle = '#1a1a1a'; g.lineWidth = 3; g.strokeRect(2, 2, 60, 124);
+  g.fillStyle = '#1a1a1a'; g.textAlign = 'center';
+  g.font = 'bold 15px monospace'; g.fillText('KM', 32, 50);
+  g.font = 'bold 26px monospace'; g.fillText(String(km), 32, 90);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  signCache.set(mile, t);
+  signCache.set(km, t);
   return t;
 }
 
@@ -204,15 +206,15 @@ export class Road {
     });
     group.add(posts, refl);
 
-    // Mile markers.
-    for (let m = Math.ceil(START_MILE + s0 / MILE); (m - START_MILE) * MILE < s1; m++) {
-      const s = (m - START_MILE) * MILE;
-      roadPoint(s, 6.0, p);
+    // Kilometre markers.
+    for (let m = Math.ceil(START_KM + s0 / KM); (m - START_KM) * KM < s1; m++) {
+      const s = (m - START_KM) * KM;
+      roadPoint(s, -6.0, p);
       const sign = new THREE.Group();
       sign.position.set(p.x, 0, p.z);
       sign.rotation.y = roadYaw(s);
       sign.add(new THREE.Mesh(this.geo.signPost, this.mat.post));
-      const plateMat = new THREE.MeshStandardMaterial({ map: mileSignTexture(m), emissiveMap: mileSignTexture(m), emissive: 0x333333, roughness: 0.4 });
+      const plateMat = new THREE.MeshStandardMaterial({ map: kmSignTexture(m), emissiveMap: kmSignTexture(m), emissive: 0x333333, roughness: 0.4 });
       const plate = new THREE.Mesh(this.geo.signPlate, plateMat);
       plate.position.y = 1.7;
       sign.add(plate);

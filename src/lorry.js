@@ -331,12 +331,12 @@ export class Lorry {
       const a = Math.PI * 0.8 + (Math.PI * 1.4 * i) / 8;
       g.beginPath(); g.moveTo(48 + Math.cos(a) * 28, 56 + Math.sin(a) * 28); g.lineTo(48 + Math.cos(a) * 34, 56 + Math.sin(a) * 34); g.stroke();
     }
-    const a = Math.PI * 0.8 + Math.PI * 1.4 * Math.min(info.mph / 80, 1);
+    const a = Math.PI * 0.8 + Math.PI * 1.4 * Math.min(info.kmh / 120, 1);
     g.strokeStyle = '#ffcc66'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(48, 56); g.lineTo(48 + Math.cos(a) * 30, 56 + Math.sin(a) * 30); g.stroke();
     g.fillStyle = amber; g.font = 'bold 11px monospace'; g.textAlign = 'center';
-    g.fillText(String(Math.round(info.mph)), 48, 80);
-    g.font = '7px monospace'; g.fillText('MPH', 48, 89);
+    g.fillText(String(Math.round(info.kmh)), 48, 80);
+    g.font = '7px monospace'; g.fillText('KM/H', 48, 89);
     // Clock.
     g.fillStyle = info.clockGlitch ? '#ff4030' : amber;
     g.font = 'bold 24px monospace';
@@ -344,7 +344,7 @@ export class Lorry {
     g.font = '8px monospace'; g.fillStyle = amber;
     g.fillText('AM', 150, 58);
     // Odometer and indicators.
-    g.fillText('ROUTE 9  MI ' + info.mile.toFixed(1), 150, 82);
+    g.fillText('ROUTE 9  KM ' + info.km.toFixed(1), 150, 82);
     g.textAlign = 'left';
     g.fillStyle = info.highBeams ? '#4aa3ff' : '#1a2a3a'; g.fillText('HI', 218, 20);
     g.fillStyle = info.wipers ? '#7fd36b' : '#1a2a1a'; g.fillText('WIPE', 218, 34);

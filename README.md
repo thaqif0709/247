@@ -39,7 +39,7 @@ To share it online, turn on GitHub Pages for this repo (Settings → Pages → d
 | File | What it does |
 | --- | --- |
 | `src/main.js` | Game loop: driving, fatigue, crashes, June, rendering |
-| `src/road.js` | Endless Route 9 built from recycled 120 m chunks: road, trees, reflector posts, mile markers |
+| `src/road.js` | Endless Route 9 built from recycled 120 m chunks: road, trees, reflector posts, kilometre markers |
 | `src/lorry.js` | Right-hand-drive cab, mirrors (live render targets), wipers that clear rain painted on the windscreen, dashboard, headlights |
 | `src/pixel.js` | Pixel-art pass: renders at 240 px tall, Bayer-dithers onto a palette, keeps strong colours as accents; also draws eyelids, blackouts and glare |
 | `src/rain.js` | Falling rain streaks |
@@ -51,6 +51,6 @@ To share it online, turn on GitHub Pages for this repo (Settings → Pages → d
 
 - **Fatigue** rises over time. It causes blinks, then lane drift, then microsleeps where the screen goes black and you lose seconds of road. Coffee, the radio and an open window help. Stopping helps most, but the card on the dash says *Do not stop*.
 - **Crashes** aren't a game over. The screen goes black, the clock reads 2:47, and Marge asks if you drifted off. Then you're put back on the road a few seconds earlier.
-- **June** appears once, after mile 111.3, the first time you check a mirror. She's never there when you look directly.
+- **June** appears once, after KM 110.1, the first time you check a mirror. She's never there when you look directly.
 - **The clock** sticks at 2:47 for a few seconds later in the drive.
-- **Lanes:** the lorry keeps left, Malaysia/UK style.
+- **Lanes and units:** the lorry keeps left, Malaysia/UK style, and distances are in kilometres.

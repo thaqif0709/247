@@ -1,6 +1,6 @@
 // 2:47 — Night 1 driving prototype.
 import * as THREE from 'three';
-import { Road, roadPoint, roadYaw, lateralOf, mileAt, CHUNK } from './road.js';
+import { Road, roadPoint, roadYaw, lateralOf, kmAt, CHUNK } from './road.js';
 import { Lorry, EYE, LAYER_MIRROR_ONLY } from './lorry.js';
 import { Rain } from './rain.js';
 import { PixelPass, PALETTES } from './pixel.js';
@@ -57,7 +57,7 @@ const g = {
   juneT: -1, look: { yaw: 0, pitch: 0 },
   startS: START_S,
   get dist() { return this.s - this.startS; },
-  get mile() { return mileAt(this.s); },
+  get km() { return kmAt(this.s); },
   clockGlitch(sec) { this.glitchT = sec; this.dread = Math.max(this.dread, 0.6); },
   staticBurst() { audio.ready && audio.burst({ freq: 2500, type: 'bandpass', q: 0.6, dur: 1.2, vol: 0.4 }); },
 };
@@ -243,7 +243,7 @@ function step(dt) {
   rain.update(dt, lorry.group.position, fx * g.speed, fz * g.speed, fx, fz);
 
   const clock = g.glitchT > 0 || g.crashT > 0 ? '2:47' : clockText();
-  lorry.drawDashboard(dt, { mph: g.speed * 2.237, clock, clockGlitch: g.glitchT > 0, mile: g.mile, highBeams: lorry.highBeams, wipers: lorry.wipersOn, radio: g.radio, window: g.window });
+  lorry.drawDashboard(dt, { kmh: g.speed * 3.6, clock, clockGlitch: g.glitchT > 0, km: g.km, highBeams: lorry.highBeams, wipers: lorry.wipersOn, radio: g.radio, window: g.window });
 }
 
 function clockText() {
@@ -258,9 +258,9 @@ function crash() {
   audio.crash();
 }
 
-// June appears in a mirror once, the first time Ray checks one after mile 111.3, then is gone.
+// June appears in a mirror once, the first time Ray checks one after KM 110.1, then is gone.
 function updateJune(dt) {
-  if (g.juneT === -1 && g.mile > 111.3) {
+  if (g.juneT === -1 && g.km > 110.1) {
     const lookingRight = g.look.yaw < -0.5, lookingLeft = g.look.yaw > 0.8;
     if (lookingRight || lookingLeft) {
       const p = roadPoint(g.s - 16, lookingRight ? 5.3 : -5.3);
@@ -336,9 +336,9 @@ function frame(now) {
     road.update(g.s);
     lorry.updateGlass(dt, 12, 1);
     rain.update(dt, lorry.group.position, -Math.sin(g.yaw) * 12, -Math.cos(g.yaw) * 12, -Math.sin(g.yaw), -Math.cos(g.yaw));
-    lorry.drawDashboard(dt, { mph: 27, clock: '1:12', mile: g.mile });
+    lorry.drawDashboard(dt, { kmh: 43, clock: '1:12', km: g.km });
   }
-  $('debug').textContent = `mph ${(g.speed * 2.237).toFixed(0)}  mile ${g.mile.toFixed(2)}  lane ${g.lat.toFixed(2)}  fatigue ${g.fatigue.toFixed(2)}  cups ${g.cups}  look ${g.look.yaw.toFixed(2)}  chunks ${road.chunks.size}`;
+  $('debug').textContent = `km/h ${(g.speed * 3.6).toFixed(0)}  km ${g.km.toFixed(2)}  lane ${g.lat.toFixed(2)}  fatigue ${g.fatigue.toFixed(2)}  cups ${g.cups}  look ${g.look.yaw.toFixed(2)}  chunks ${road.chunks.size}`;
   render();
   requestAnimationFrame(frame);
 }

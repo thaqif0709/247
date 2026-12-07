@@ -30,11 +30,11 @@ export const BEATS = [
     run: (g) => g.clockGlitch(4),
   },
   {
-    id: 'good-time', when: (g) => g.mile >= 113.05,
-    say: [['MARGE', "You're making good time, hon. First drop's just past mile one-fifteen."]],
+    id: 'good-time', when: (g) => g.km >= 113.05,
+    say: [['MARGE', "You're making good time, hon. First drop's just past kilometre one-sixteen."]],
   },
   {
-    id: 'end', when: (g) => g.mile >= 115,
+    id: 'end', when: (g) => g.km >= 116,
     hint: 'End of the prototype route. Delivery stops come next. Keep driving as long as you like.',
   },
 ];
