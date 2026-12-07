@@ -207,7 +207,7 @@ export class Lorry {
 
   buildWipersAndGlass() {
     // Rain on the windscreen is painted into a canvas; the wipers erase it.
-    const W = 176, H = Math.round(176 * WS_H / WS_W);
+    const W = 288, H = Math.round(288 * WS_H / WS_W);
     const { canvas, ctx, tex } = canvasTexture(W, H);
     tex.magFilter = THREE.NearestFilter;
     this.glass = { canvas, ctx, tex, W, H };
@@ -353,43 +353,51 @@ export class Lorry {
   updateGlass(dt, speed, rainRate) {
     const { ctx, W, H, tex } = this.glass;
     const drops = (this.drops ??= []);
-    const MAX = 420;
+    const MAX = 520;
     let event = null;
 
     // New drops land: more when driving fast into the rain.
-    this.dropAcc = (this.dropAcc ?? 0) + rainRate * (6 + speed * 1.1) * dt;
+    this.dropAcc = (this.dropAcc ?? 0) + rainRate * (10 + speed * 1.6) * dt;
     while (this.dropAcc >= 1) {
       this.dropAcc--;
       if (drops.length >= MAX) drops.splice(0, 1);
-      const r = Math.random() < 0.14 ? 1.1 + Math.random() * 0.7 : 0.45 + Math.random() * 0.45;
-      drops.push({ x: Math.random() * W, y: Math.random() * H, r, vx: 0, vy: 0, go: 0, trail: 0 });
+      const big = Math.random() < 0.18;
+      drops.push({ x: Math.random() * W, y: Math.random() * H, r: big ? 0.75 + Math.random() * 0.45 : 0.35 + Math.random() * 0.3, slide: big, go: 0, trail: 0, path: [] });
     }
 
-    // Sliding drops.
-    const wind = speed * 0.55;                   // px/s pushing up the glass at speed
+    // Moving drops. Gravity pulls them down; at speed the wind drives them up and out
+    // across the glass, fast, leaving a wet streak behind.
+    const wind = Math.max(0, speed - 6) * 2.6;  // px/s
     for (const d of drops) {
-      if (d.r < 1.05) continue;                  // small drops stay put
+      // At speed the wind tears even small drops loose.
+      if (!d.slide && wind > 10 && Math.random() < wind * 0.004 * dt) d.slide = true;
+      if (!d.slide) continue;
       d.go -= dt;
-      if (d.go <= 0) d.go = Math.random() < 0.35 ? -(0.1 + Math.random() * 0.6) : 0.2 + Math.random() * 0.8; // stick (negative) or slide
+      if (d.go <= 0) d.go = Math.random() < (wind > 10 ? 0.08 : 0.3) ? -(0.05 + Math.random() * 0.3) : 0.3 + Math.random() * 0.9; // brief stick, then run
       if (d.go < 0) continue;
-      const gravity = 3 + d.r * 3;
-      d.vy = gravity - wind * (0.55 + d.r * 0.2);
-      d.vx = (Math.random() - 0.5) * 2.5 + (d.x - W / 2) / W * wind * 0.5;
+      const gravity = 9 + d.r * 10;
+      const vy = gravity - wind * (0.8 + d.r * 0.4);
+      const vx = (Math.random() - 0.5) * 4 + ((d.x - W / 2) / W) * wind * 0.9;
       const ox = d.x, oy = d.y;
-      d.x += d.vx * dt; d.y += d.vy * dt;
-      d.trail += Math.hypot(d.x - ox, d.y - oy);
-      if (d.trail > 1.4) {                       // leave a little water behind
+      d.x += vx * dt; d.y += vy * dt;
+      const moved = Math.hypot(d.x - ox, d.y - oy);
+      d.trail += moved;
+      if (d.trail > 1) {
         d.trail = 0;
-        if (Math.random() < 0.45 && drops.length < MAX) { drops.push({ x: ox, y: oy, r: 0.4 + Math.random() * 0.25, vx: 0, vy: 0, go: 0, trail: 0 }); d.r = Math.max(1.05, d.r - 0.015); }
+        d.path.push(ox, oy);
+        if (d.path.length > 26) d.path.splice(0, 2);  // streak fades out behind
+        if (Math.random() < 0.12 && drops.length < MAX) { drops.push({ x: ox, y: oy, r: 0.3 + Math.random() * 0.15, slide: false, go: 0, trail: 0, path: [] }); d.r = Math.max(0.45, d.r - 0.01); }
       }
       // Swallow small drops in the path.
       for (const e of drops) {
-        if (e === d || e.dead || e.r >= d.r) continue;
+        if (e === d || e.dead || e.slide || e.r >= d.r) continue;
         const dx = e.x - d.x, dy = e.y - d.y;
-        if (dx * dx + dy * dy < (d.r + e.r) * (d.r + e.r)) { e.dead = true; d.r = Math.min(2.6, Math.sqrt(d.r * d.r + e.r * e.r * 0.6)); }
+        if (dx * dx + dy * dy < (d.r + e.r + 0.4) ** 2) { e.dead = true; d.r = Math.min(1.5, Math.sqrt(d.r * d.r + e.r * e.r * 0.5)); }
       }
-      if (d.y > H + 4 || d.y < -4 || d.x < -4 || d.x > W + 4) d.dead = true;
+      if (d.y > H + 6 || d.y < -6 || d.x < -6 || d.x > W + 6) d.dead = true;
     }
+    // Streaks dry up slowly once a drop stops.
+    for (const d of drops) if (d.path.length && (d.go < 0 || !d.slide) && Math.random() < dt * 4) d.path.splice(0, 2);
 
     // Wipers.
     const prev = this.wiperAngle;
@@ -420,17 +428,24 @@ export class Lorry {
     for (const w of this.wipers) w.pivot.rotation.z = -this.wiperAngle;
     if (drops.some((d) => d.dead)) this.drops = drops.filter((d) => !d.dead);
 
-    // Draw.
+    // Draw: wet streaks first, then the drops.
     ctx.clearRect(0, 0, W, H);
+    ctx.lineWidth = 1;
     for (const d of this.drops) {
-      const big = d.r >= 1.05;
-      const stretch = big ? 1.3 : 1;
-      ctx.fillStyle = big ? 'rgba(150,172,188,0.32)' : 'rgba(150,172,188,0.22)';
-      ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r, d.r * stretch, 0, 0, Math.PI * 2); ctx.fill();
-      if (big) {
-        ctx.fillStyle = 'rgba(8,12,16,0.45)';      // dark lower rim
-        ctx.fillRect(Math.round(d.x - d.r * 0.5), Math.round(d.y + d.r * stretch * 0.55), Math.max(1, Math.round(d.r)), 1);
-        ctx.fillStyle = 'rgba(235,245,255,0.7)';   // highlight
+      const p = d.path;
+      if (p.length < 4) continue;
+      ctx.strokeStyle = 'rgba(150,175,192,0.13)';
+      ctx.beginPath(); ctx.moveTo(p[0], p[1]);
+      for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+      ctx.lineTo(d.x, d.y);
+      ctx.stroke();
+    }
+    for (const d of this.drops) {
+      ctx.fillStyle = d.slide ? 'rgba(160,182,198,0.4)' : 'rgba(150,172,188,0.26)';
+      if (d.r < 0.6) { ctx.fillRect(Math.round(d.x), Math.round(d.y), 1, 1); continue; }
+      ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r, d.r * (d.slide ? 1.3 : 1), 0, 0, Math.PI * 2); ctx.fill();
+      if (d.r > 0.9) {
+        ctx.fillStyle = 'rgba(235,245,255,0.6)';   // highlight
         ctx.fillRect(Math.round(d.x - d.r * 0.4), Math.round(d.y - d.r * 0.6), 1, 1);
       }
     }
