@@ -104,13 +104,19 @@ export class Lorry {
     const sleeve = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.95 });
     const cuff = new THREE.MeshStandardMaterial({ color: 0x1e252e, roughness: 0.95 });
     this.hands = [];
+    this.wheel.updateMatrix();
+    const toWheel = this.wheel.matrix.clone().invert();
     for (const [a, side] of [[2.45, -1], [0.69, 1]]) {
-      const { group, wrist } = buildHand(a, side, 0.22, 0.022, skin, nail);
+      const shoulder = new THREE.Vector3(EYE.x + side * 0.24, EYE.y - 0.75, 0.25);
+      // Forearm direction as seen from the wheel, so the wrist leaves the hand towards the elbow.
+      const armDir = shoulder.clone().applyMatrix4(toWheel)
+        .sub(new THREE.Vector3(Math.cos(a) * 0.17, Math.sin(a) * 0.17, 0.04)).normalize();
+      const { group, wrist } = buildHand(a, side, 0.22, 0.022, skin, nail, armDir);
       wheelInner.add(group);
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.04, 1, 10).translate(0, 0.5, 0), sleeve);
-      const armCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.044, 0.045, 10).translate(0, 0.03, 0), cuff);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.034, 1, 12).translate(0, 0.5, 0), sleeve);
+      const armCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.0355, 0.06, 12).translate(0, 0.022, 0), cuff);
       cab.add(arm, armCuff);
-      this.hands.push({ wrist, arm, cuff: armCuff, shoulder: new THREE.Vector3(EYE.x + side * 0.3, EYE.y - 0.75, 0.25) });
+      this.hands.push({ wrist, arm, cuff: armCuff, shoulder });
     }
 
     // Thermos on the dash.
@@ -125,8 +131,14 @@ export class Lorry {
     glow.position.set(0.55, 1.98, -0.5);
     cab.add(glow);
 
+    // A whisper of cold light from the windscreen onto the backs of his hands.
+    const spill = new THREE.PointLight(0xa9c2c8, 0.3, 1.1, 2);
+    spill.position.set(0.55, 2.4, -0.42);
+    cab.add(spill);
+
     onLayer(cab, LAYER_MAIN_ONLY);
     glow.layers.enableAll();
+    spill.layers.enableAll();
     this.group.add(cab);
   }
 
