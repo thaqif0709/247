@@ -54,7 +54,7 @@ const LANE = -1.8; // keep left: the left-hand lane (Malaysia / UK)
 const START_S = 60;
 const g = {
   time: 0, s: START_S, x: 0, z: 0, yaw: 0, speed: 20, steer: 0, throttle: 0,
-  lat: LANE, fatigue: 0.15, cups: 3, radio: false, window: false, offRoad: false,
+  lat: LANE, fatigue: 0.15, cups: 3, radio: false, window: false, windowFresh: 1, offRoad: false,
   stoppedTime: 0, stopEvents: 0, knocked: false,
   blinkT: 0, blinkDur: 0, micro: 0, crashT: 0, crashes: 0, glitchT: 0, dread: 0,
   history: [], histTimer: 0, done: new Set(), paused: true, started: false,
@@ -357,9 +357,13 @@ function step(dt) {
   // Fatigue.
   let rate = 1 / 360;
   if (g.radio) rate *= 0.7;
-  if (g.window) rate *= 0.5;
+  // The cold air off an open window wakes him up, but he gets used to it within a minute.
+  // Closed, the window "recharges" over two minutes, so flapping it gains nothing.
+  g.windowFresh = THREE.MathUtils.clamp(g.windowFresh + (g.window ? -dt / 60 : dt / 120), 0, 1);
+  const cold = g.window ? g.windowFresh : 0;
+  rate *= 1 - 0.5 * cold;
   g.fatigue += rate * dt;
-  if (g.window) g.fatigue -= 0.003 * dt;
+  g.fatigue -= 0.003 * cold * dt;
   if (g.speed < 0.5) {
     g.stoppedTime += dt;
     if (g.stoppedTime > 3) g.fatigue -= 0.04 * dt;
