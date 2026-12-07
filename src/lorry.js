@@ -18,6 +18,18 @@ const UP = new THREE.Vector3(0, 1, 0);
 const CUP_REST = new THREE.Vector3(0.2, 1.957, -0.8);  // grip centre of the cup in its holder
 const CUP_LIFT = 0.008;     // the cup's middle sits this far above the middle of the grip
 const CUP_LIP = CUP_LIFT + 0.057;   // top of the lid, measured from the grip centre
+// What each control needs of a hand: which hand, the point its index fingertip goes to (cab
+// space), which way the back of the hand faces there, how long the whole move takes, and the
+// touch itself (a twist of the wrist, or a flick of the fingers). `from`, if given, is where
+// the forearm seems to come from, relative to the shoulder; otherwise the hand just swings
+// about its wrist, as for the column stalks.
+const ACTIONS = {
+  radio: { side: -1, at: new THREE.Vector3(0.11, 2.845, -0.625), from: [0, -0.12, 0], back: new THREE.Vector3(0, 0.3, 1), time: 1.0, hop: 0, twist: 0.7 },
+  window: { side: 1, at: new THREE.Vector3(1.155, 2.125, -0.25), from: [0, -0.12, 0], back: new THREE.Vector3(0, 1, 0.2), time: 0.9, hop: 0.03, flick: new THREE.Vector3(0, -0.008, 0) },
+  wipers: { side: -1, at: new THREE.Vector3(0.275, 1.845, -0.385), back: new THREE.Vector3(-1, 0.2, 0.6), time: 0.6, hop: 0, stalk: true, flick: new THREE.Vector3(0, -0.012, 0.006) },
+  beams: { side: 1, at: new THREE.Vector3(0.825, 1.845, -0.385), back: new THREE.Vector3(1, 0.2, 0.6), time: 0.6, hop: 0, stalk: true, flick: new THREE.Vector3(0, -0.012, 0.006) },
+};
+const CONTACT = 0.45, DWELL = 0.14;   // fractions of an action: when the hand arrives, how long it stays
 const ease = (p, a, b) => { const t = Math.min(1, Math.max(0, (p - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // Two-bone arm: the elbow hangs below the line from shoulder to wrist, a little outwards.
@@ -149,7 +161,7 @@ export class Lorry {
       wristGuess.z = 0.082;
       const elbow = solveElbow(shoulder, wristGuess.clone().applyMatrix4(this.wheel.matrix), side, new THREE.Vector3());
       const armDir = elbow.applyMatrix4(toWheel).sub(wristGuess).normalize();
-      const { group, wrist, grip, open, basis } = buildHand(a, side, 0.22, 0.022, skin, nail, armDir);
+      const { group, wrist, grip, open, basis, reach } = buildHand(a, side, 0.22, 0.022, skin, nail, armDir);
       const pivot = new THREE.Group();
       pivot.add(group);
       this.wheel.add(pivot);
@@ -159,7 +171,7 @@ export class Lorry {
       const armCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.0355, 0.06, 12).translate(0, 0.022, 0), cuff);
       cab.add(upper, fore, joint, armCuff);
       this.hands.push({
-        side, out, pivot, group, wrist, grip, open, basis, shoulder, upper, fore, joint, cuff: armCuff,
+        side, out, pivot, group, wrist, grip, open, basis, reach, reachInv: reach.clone().invert(), action: null, shoulder, upper, fore, joint, cuff: armCuff,
         phi: 0, moving: false, away: false, t: 0, from: 0, to: 0, dur: REGRIP_TIME,
       });
     }
@@ -371,12 +383,16 @@ export class Lorry {
     this.group.add(onLayer(radio, LAYER_MAIN_ONLY));
 
     // Stalks on the steering column: lights on the right, wipers on the left (right-hand drive).
+    this.stalks = {};
     const stalk = (side) => {
       const s = box(0.2, 0.022, 0.022, plastic, 0.55 + side * 0.2, 1.84, -0.4);
       s.rotation.z = side * -0.15;
       this.group.add(onLayer(s, LAYER_MAIN_ONLY));
+      this.stalks[side] = s;
     };
     stalk(-1); stalk(1);
+    // Window switch on top of the driver's door.
+    this.group.add(onLayer(box(0.035, 0.016, 0.07, plastic, 1.155, 2.108, -0.25), LAYER_MAIN_ONLY));
 
     this.controls = {
       radio: hit(0.42, 0.18, 0.26, 0.05, 2.9, -0.72),
@@ -402,8 +418,10 @@ export class Lorry {
 
     const drinking = this.drink > 0 && this.drink < 1;
     const left = this.hands[0];
-    if (drinking) { left.moving = false; left.away = true; }
-    else if (left.away) { left.away = false; left.phi = 0; }
+    if (drinking) left.moving = false;
+    else if (left.drinking) left.phi = 0;   // back from a coffee: take the wheel at nine o'clock
+    left.drinking = drinking;
+    for (const h of this.hands) h.away = !!h.action || !!h.drinking;
 
     for (const h of this.hands) if (!h.moving && !h.away) h.phi += turned;
     for (const h of this.hands) {
@@ -439,7 +457,7 @@ export class Lorry {
         }
       }
       let shown = true;
-      if (h.away) {
+      if (h.drinking) {
         // Off for a coffee: let go at the start, come back to nine o'clock at the end.
         const p = this.drink;
         if (p > 0.9) h.phi = 0;
@@ -452,6 +470,8 @@ export class Lorry {
       // Letting go: the hand comes off the outer edge of the rim, a little towards the driver.
       h.group.position.copy(h.out).multiplyScalar(0.04 * lift);
       h.group.position.z = 0.014 * lift;
+      h.group.quaternion.identity();
+      if (h.action) this.reachOut(h, dt);
     }
 
     this.group.updateMatrixWorld();
@@ -472,6 +492,60 @@ export class Lorry {
       h.cuff.position.copy(w);
       h.cuff.quaternion.copy(h.fore.quaternion);
     }
+  }
+
+  get handsBusy() { return this.hands.some((h) => h.action); }
+
+  /**
+   * One hand leaves the wheel to work a control and comes back.
+   * @param name 'radio' | 'wipers' | 'beams' | 'window'
+   * @param onContact called once, at the moment the hand touches the control
+   * @returns false (and does nothing) if a hand is already off the wheel
+   */
+  act(name, onContact) {
+    const spec = ACTIONS[name];
+    if (!spec || this.hands.some((h) => h.away || h.action) || (this.drink > 0 && this.drink < 1)) return false;
+    const h = this.hands[spec.side < 0 ? 0 : 1];
+    h.moving = false;
+    // Where the hand is now and where it has to get to, as poses of its fingertip frame in cab space.
+    h.pivot.updateMatrix(); h.group.updateMatrix();
+    const toCab = this.wheel.matrix.clone().multiply(h.pivot.matrix);
+    const from = toCab.clone().multiply(h.group.matrix).multiply(h.reach);
+    const fromP = new THREE.Vector3(), fromQ = new THREE.Quaternion(), s = new THREE.Vector3();
+    from.decompose(fromP, fromQ, s);
+    const wristNow = h.wrist.position.clone().applyMatrix4(toCab.clone().multiply(h.group.matrix));
+    const along = spec.from ? new THREE.Vector3().subVectors(spec.at, new THREE.Vector3(...spec.from).add(h.shoulder)) : new THREE.Vector3().subVectors(spec.at, wristNow);
+    along.normalize();
+    const back = spec.back.clone().addScaledVector(along, -spec.back.dot(along)).normalize();
+    const toQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, back, new THREE.Vector3().crossVectors(along, back)));
+    h.action = { name, spec, onContact, t: 0, done: false, toCab, fromP, fromQ, toP: spec.at.clone(), toQ };
+    return true;
+  }
+
+  // Carries a hand through its action: out to the control, a touch (twist or flick), and back.
+  reachOut(h, dt) {
+    const a = h.action, spec = a.spec;
+    a.t += dt / spec.time;
+    if (a.t >= CONTACT && !a.done) { a.done = true; a.onContact?.(); }
+    const k = a.t < 0.5 ? ease(a.t, 0, CONTACT) : 1 - ease(a.t, CONTACT + DWELL, 1);
+    const touch = Math.sin(Math.PI * Math.min(1, Math.max(0, (a.t - CONTACT) / DWELL)));   // 0..1..0 while touching
+    if (spec.stalk) this.stalks[spec.side].rotation.x = 0.3 * touch;
+    if (a.t >= 1) {
+      h.action = null; h.away = false;
+      h.group.position.set(0, 0, 0); h.group.quaternion.identity();
+      h.grip.visible = true; h.open.visible = false;
+      return;
+    }
+    const p = new THREE.Vector3().lerpVectors(a.fromP, a.toP, k);
+    p.y += spec.hop * Math.sin(Math.PI * k);
+    const q = new THREE.Quaternion().slerpQuaternions(a.fromQ, a.toQ, k);
+    if (spec.twist) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), spec.twist * touch));
+    if (spec.flick) p.addScaledVector(spec.flick, touch);
+    // Pose of the fingertip frame -> pose of the hand under its pivot.
+    const m = new THREE.Matrix4().compose(p, q, new THREE.Vector3(1, 1, 1));
+    m.premultiply(a.toCab.clone().invert()).multiply(h.reachInv);
+    m.decompose(h.group.position, h.group.quaternion, new THREE.Vector3());
+    h.grip.visible = false; h.open.visible = true;
   }
 
   // Coffee: p runs 0 to 1 over the drink; 0 (or 1) means no drink in progress.

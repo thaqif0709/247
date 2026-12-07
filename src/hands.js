@@ -22,6 +22,8 @@ const PHALANX = [0.046, 0.028, 0.023]; // proximal, middle, distal of the middle
 const OBLIQUE = 0.42;   // how far the hand is turned across the rim (radians)
 const LIFT = 0.2;       // how far the heel of the hand rises off the wheel
 const DRIFT = 0.16;     // fingers slant along the rim as they wrap
+// Thumb joints on the wheel: [angle round the rim tube before the roll, metres along the rim].
+const THUMB = [[-0.80, 0.045], [-1.68, 0.051], [-2.50, 0.054]];
 const ROLL = 0.55;      // the whole grip is rolled round the rim tube: palm on the outer edge,
                         // fingers behind the wheel, thumb across the front face
 
@@ -146,9 +148,14 @@ function sculpt(R, r, arm, pose) {
   // face of the rim.
   const t0 = at(0.064, 0.021, -0.007);
   // (Round a cup the thumb wraps the other way to the fingers instead.)
-  const t1 = cup ? around(-0.60, r + 0.0135, 0.038) : around(-0.60, r + 0.0135, 0.047);
-  const t2 = cup ? around(-1.12, r + 0.0120, 0.046) : around(-0.95, r + 0.0120, 0.074);
-  const t3 = cup ? around(-1.66, r + 0.0100, 0.050) : around(-1.30, r + 0.0100, 0.097);
+  // On the wheel it hooks across the front of the rim and tucks round the inner edge, closing
+  // the ring with the fingers; the open hand holds it straight so it can come off the rim.
+  const TH = cup ? [[-0.60, 0.038], [-1.12, 0.046], [-1.66, 0.050]]
+    : open ? [[-0.60, 0.047], [-0.95, 0.074], [-1.30, 0.097]]
+      : THUMB;
+  const t1 = around(TH[0][0], r + 0.0135, TH[0][1]);
+  const t2 = around(TH[1][0], r + 0.0120, TH[1][1]);
+  const t3 = around(TH[2][0], r + 0.0100, TH[2][1]);
   palm.push(cone(t0, t1, 0.0150, 0.0116));
   // Web of skin between thumb and index.
   palm.push(cone(add(add(t0, t1, 0.5), t0, -0.5), add(add(knuckles[0], D, 0.022), Lt, 0.002), 0.0085, 0.0085));
@@ -193,7 +200,7 @@ function sculpt(R, r, arm, pose) {
       }
     }
   }
-  return { field, occluder, lo, hi, wrist, nails: nailPlates(nails, field, R), rim };
+  return { field, occluder, lo, hi, wrist, nails: nailPlates(nails, field, R), rim, tip: nails[0].tip, back: N };
 }
 
 // Relaxes a gripping finger into a loose curl for the moment the hand lets go of the rim.
@@ -356,7 +363,7 @@ function canonicalHand(R, r, arm, pose) {
   const key = [R, r, pose, ...(arm || []).map((v) => v.toFixed(2))].join(',');
   if (!cache.has(key)) {
     const s = sculpt(R, r, arm, pose);
-    cache.set(key, { ...mesh(s.field, s.occluder, s.lo, s.hi), wrist: s.wrist, nails: s.nails });
+    cache.set(key, { ...mesh(s.field, s.occluder, s.lo, s.hi), wrist: s.wrist, nails: s.nails, tip: s.tip, back: s.back });
   }
   return cache.get(key);
 }
@@ -419,7 +426,7 @@ export function buildCupHand(side, radius, skin, nail) {
  * @param side   -1 left hand, +1 right hand
  * @param R      rim radius, r: rim tube radius
  * @param armDir optional direction from the wrist towards the elbow, in wheel space
- * @returns { group, wrist, grip, open } — wrist is where the sleeve attaches; `grip` and `open`
+ * @returns { group, wrist, grip, open, basis, reach } — wrist is where the sleeve attaches; `grip` and `open`
  *          are the closed and relaxed poses (show one at a time)
  */
 export function buildHand(a, side, R, r, skin, nail, armDir) {
@@ -441,8 +448,17 @@ export function buildHand(a, side, R, r, skin, nail, armDir) {
   });
   poses[1].visible = false;
 
+  // A frame riding on the open hand, for pointing it at things: origin at the index fingertip,
+  // x along the hand from wrist to fingertip, y out of the back of the hand.
+  const loose = canonicalHand(R, r, arm, 'open');
+  const tip = new THREE.Vector3(...loose.tip).applyMatrix4(basis);
+  const along = tip.clone().sub(new THREE.Vector3(...loose.wrist).applyMatrix4(basis)).normalize();
+  const back = new THREE.Vector3(...loose.back).transformDirection(basis);
+  back.addScaledVector(along, -back.dot(along)).normalize();
+  const reach = new THREE.Matrix4().makeBasis(along, back, new THREE.Vector3().crossVectors(along, back)).setPosition(tip);
+
   const wrist = new THREE.Object3D();
   wrist.position.set(...grip.wrist).applyMatrix4(basis);
   group.add(wrist);
-  return { group, wrist, grip: poses[0], open: poses[1], basis };
+  return { group, wrist, grip: poses[0], open: poses[1], basis, reach };
 }

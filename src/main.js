@@ -112,10 +112,12 @@ document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && g.started && !g.noPause) { g.paused = true; $('pause').hidden = false; audio.suspend(); }
 });
 
-function toggleWipers() { lorry.wipersOn = !lorry.wipersOn; audio.click(); }
-function toggleRadio() { g.radio = !g.radio; lorry.setRadioLight(g.radio); audio.click(); }
-function toggleBeams() { lorry.setHighBeams(!lorry.highBeams); audio.click(); }
-function toggleWindow() { g.window = !g.window; lorry.sideGlass.visible = !g.window; audio.ready && audio.burst({ freq: 300, type: 'bandpass', q: 1, dur: 0.6, vol: 0.15, attack: 0.2 }); }
+// Each control is worked by a hand: the effect lands when the hand gets there, and nothing
+// happens if both hands are already spoken for.
+function toggleWipers() { lorry.act('wipers', () => { lorry.wipersOn = !lorry.wipersOn; audio.click(); }); }
+function toggleRadio() { lorry.act('radio', () => { g.radio = !g.radio; lorry.setRadioLight(g.radio); audio.click(); }); }
+function toggleBeams() { lorry.act('beams', () => { lorry.setHighBeams(!lorry.highBeams); audio.click(); }); }
+function toggleWindow() { lorry.act('window', () => { g.window = !g.window; lorry.sideGlass.visible = !g.window; audio.ready && audio.burst({ freq: 300, type: 'bandpass', q: 1, dur: 0.6, vol: 0.15, attack: 0.2 }); }); }
 
 // Drinking takes a few seconds: the left hand leaves the wheel, brings the paper cup up,
 // Ray tips his head back to drink (losing sight of the road), then puts it back.
@@ -136,7 +138,7 @@ function updateHud() {
   $('hud-cups').textContent = g.drink >= 0 ? 'Drinking...' : g.cups ? `Coffee ${g.cups}` : 'Coffee empty';
 }
 function drinkCoffee() {
-  if (g.drink >= 0) return;
+  if (g.drink >= 0 || lorry.handsBusy) return;
   if (g.cups <= 0) { subs.hint('The thermos is empty.'); return; }
   g.cups--; g.drink = 0; g.drinkSipped = false;
 }
