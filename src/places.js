@@ -9,6 +9,7 @@
 //     -z along the direction of travel, +x to the right. The verge is at negative x.
 import * as THREE from 'three';
 import { roadPoint, roadYaw, addClearZone, START_KM, KM, ROAD_HALF } from './road.js';
+import { Batch } from './batch.js';
 
 const BUILD_AHEAD = 420;    // metres before a place at which it is built
 const KEEP_BEHIND = 260;    // metres past it at which it is thrown away
@@ -92,7 +93,20 @@ function buildLimsStore(place) {
   box(D, H, W, wall, FRONT - D / 2, H / 2, 0, true);
   box(D + 0.1, 0.5, W + 0.1, wallDark, FRONT - D / 2, 0.25, 0);          // damp at the foot of the walls
   box(1.6, 0.12, W + 1, mat(0x5a5a56), FRONT + 0.8, 0.0, 0);             // apron
-  const roof = box(D + 2.6, 0.08, W + 0.8, tin, FRONT - D / 2 + 1.3, H + 0.32, 0);
+  // Zinc sheets, thirty monsoons old: corrugations running down the slope, rust from every nail.
+  const zincTex = texture(64, 64, (g, w, h) => {
+    for (let y = 0; y < h; y++) { const v = 70 + Math.round(26 * Math.sin((y / 8) * Math.PI * 2)); g.fillStyle = `rgb(${v},${v + 5},${v + 8})`; g.fillRect(0, y, w, 1); }
+    for (let i = 0; i < 46; i++) {
+      const x = rnd() * w, y = rnd() * h, r = 2 + rnd() * 7;
+      g.fillStyle = `rgba(${110 + rnd() * 50},${52 + rnd() * 24},26,${0.35 + rnd() * 0.4})`;
+      g.fillRect(x, y, r * (1.5 + rnd() * 3), r * 0.6);
+    }
+    g.fillStyle = 'rgba(96,44,22,0.55)'; g.fillRect(w - 9, 0, 9, h);   // the low edge, where the water sits
+  });
+  zincTex.wrapS = zincTex.wrapT = THREE.RepeatWrapping;
+  zincTex.repeat.set(1, 12);
+  const zinc = mat(0xb8b4ac, { map: zincTex, roughness: 0.7, metalness: 0.2 });
+  const roof = box(D + 2.6, 0.08, W + 0.8, zinc, FRONT - D / 2 + 1.3, H + 0.32, 0);
   roof.rotation.z = -0.1;
   for (const z of [-5.6, 5.6]) box(0.1, 3.0, 0.1, wallDark, FRONT + 2.3, 1.5, z, true);   // awning posts
   box(0.06, 0.2, W + 0.8, wallDark, FRONT + 2.4, 2.95, 0);                                   // awning edge
@@ -196,22 +210,257 @@ function buildLimsStore(place) {
   glow.scale.set(4, 4, 1);
   local.add(glow);
 
-  // What is left out at night.
-  const crate = mat(0x7a2a22);
-  box(0.5, 0.32, 0.38, crate, FRONT + 0.5, 0.22, -4.9, true);
-  box(0.5, 0.32, 0.38, crate, FRONT + 0.52, 0.54, -4.86);
-  box(0.5, 0.32, 0.38, mat(0x2c4a52), FRONT + 0.5, 0.22, -5.4, true);
-  box(0.4, 0.05, 1.5, wood, FRONT + 0.45, 0.46, 0.2, true);                       // bench
-  for (const z of [-0.45, 0.85]) box(0.36, 0.44, 0.06, wood, FRONT + 0.45, 0.22, z);
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.86, 10), mat(0x2f4a44, { metalness: 0.3, roughness: 0.6 }));
-  drum.position.set(FRONT + 0.6, 0.43, 5.3);
-  local.add(drum);
-  colliders.push({ x0: FRONT + 0.3, x1: FRONT + 0.9, z0: 5.0, z1: 5.6 });
-  for (const z of [4.55, 4.9]) {                                                   // gas cylinders, chained
-    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.62, 8), mat(0x5a6a3c, { roughness: 0.5 }));
-    c.position.set(FRONT + 0.25, 0.31, z);
-    local.add(c);
+  // ---- What is left out at night ----
+  const b = new Batch();
+  const solid = (x0, x1, z0, z1) => colliders.push({ x0, x1, z0, z1 });
+  const steel = mat(0x7d8286, { roughness: 0.45, metalness: 0.3 });
+  const rust = mat(0x5a3a26, { roughness: 0.9 });
+  const blackMat = mat(0x0c0c0d);
+  const concrete = mat(0x66655f);
+
+  // Drinks crates, stacked for the lorry that collects them.
+  const crateTex = texture(32, 16, (g, w, h) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#555'; g.fillRect(0, 0, w, 2); g.fillRect(0, h - 2, w, 2);
+    g.fillStyle = '#1a1a1a'; g.fillRect(11, 3, 10, 3);                                   // hand hole
+    for (let x = 2; x < w; x += 5) g.fillRect(x, 8, 3, 5);                               // open sides
+  });
+  const crates = [0x8a2a20, 0x2c5560, 0x9a7a2a].map((c) => mat(c, { map: crateTex }));
+  const stack = (z, n, x = FRONT + 0.45) => {
+    for (let i = 0; i < n; i++) b.box(0.36, 0.3, 0.5, crates[Math.floor(rnd() * 3)], x + (rnd() - 0.5) * 0.04, 0.21 + i * 0.305, z, [0, (rnd() - 0.5) * 0.16, 0]);
+    solid(x - 0.2, x + 0.2, z - 0.27, z + 0.27);
+  };
+  stack(-2.2, 4); stack(-1.65, 3); stack(-1.72, 1, FRONT + 0.9);
+  for (const [x, z] of [[0.36, -1.7], [0.5, -1.56], [0.52, -1.76]]) b.cyl(0.03, 0.035, 0.22, mat(0x2a3a2c, { roughness: 0.3 }), FRONT + x, 1.085, z, 'y', 6);   // empties on top
+
+  // The ice-cream freezer chest, sliding lids, still humming.
+  const iceTex = texture(96, 48, (g, w, h) => {
+    g.fillStyle = '#c4ccc8'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#9fb6c4'; g.fillRect(0, 0, w, 15);
+    g.fillStyle = '#b84a58'; g.textAlign = 'center'; g.font = 'bold 13px "Trebuchet MS", sans-serif'; g.fillText('AIS KRIM', w / 2, 12);
+    for (const [x, c] of [[18, '#d98a9a'], [48, '#e8dcb0'], [78, '#8a5a3c']]) {          // three cones
+      g.fillStyle = '#b89858'; g.beginPath(); g.moveTo(x - 6, 28); g.lineTo(x + 6, 28); g.lineTo(x, 44); g.fill();
+      g.fillStyle = c; g.beginPath(); g.arc(x, 25, 7, 0, Math.PI * 2); g.fill();
+    }
+    for (let i = 0; i < 120; i++) { g.fillStyle = `rgba(196,204,200,${0.3 + rnd() * 0.5})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 4, 1); }   // sun-bleached
+    for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(90,60,40,0.3)'; g.fillRect(rnd() * w, 30 + rnd() * 10, 1, 18); }
+  });
+  const enamel = mat(0xb4bcb8, { roughness: 0.5 });
+  b.box(0.66, 0.74, 1.3, enamel, FRONT + 0.5, 0.45, -3.3);
+  b.box(0.68, 0.08, 1.32, blackMat, FRONT + 0.5, 0.04, -3.3);
+  b.box(0.68, 0.05, 1.34, steel, FRONT + 0.5, 0.845, -3.3);
+  const lids = mat(0x1c3038, { roughness: 0.15, metalness: 0.2, emissive: 0x0a1c22 });
+  b.box(0.56, 0.02, 0.6, lids, FRONT + 0.5, 0.875, -3.6); b.box(0.56, 0.02, 0.6, lids, FRONT + 0.5, 0.89, -3.02);
+  b.box(0.02, 0.28, 0.4, blackMat, FRONT + 0.835, 0.3, -2.9);                             // compressor vent
+  const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), new THREE.MeshStandardMaterial({ map: iceTex, emissiveMap: iceTex, emissive: 0x151515, roughness: 0.6 }));
+  decal.position.set(FRONT + 0.835, 0.5, -3.45); decal.rotation.y = Math.PI / 2;
+  local.add(decal);
+  solid(FRONT + 0.15, FRONT + 0.85, -3.97, -2.63);
+
+  // An old bench: slats gone grey, one of the back rails hanging by a nail.
+  b.box(0.4, 0.05, 1.5, wood, FRONT + 0.45, 0.46, 0.2);
+  for (const z of [-0.45, 0.85]) { b.box(0.36, 0.44, 0.06, wood, FRONT + 0.45, 0.22, z); b.box(0.05, 0.62, 0.06, wood, FRONT + 0.27, 0.77, z); }
+  b.box(0.03, 0.1, 1.5, wood, FRONT + 0.27, 0.98, 0.2);
+  b.box(0.03, 0.1, 1.44, wood, FRONT + 0.275, 0.7, 0.17, [0.07, 0, 0]);
+  b.box(0.22, 0.012, 0.3, mat(0x9a978a), FRONT + 0.48, 0.492, 0.55, [0, 0.3, 0]);          // yesterday's paper
+  b.cyl(0.04, 0.035, 0.07, mat(0x8a8f8a, { metalness: 0.4, roughness: 0.4 }), FRONT + 0.5, 0.52, -0.2, 'y', 8);   // a tin for the ash
+  solid(FRONT + 0.2, FRONT + 0.67, -0.55, 0.95);
+
+  // Gas cylinders by the door, chained to the wall.
+  const gasCyl = (x, z, m) => {
+    b.cyl(0.155, 0.155, 0.5, m, x, 0.31, z, 'y', 10);
+    b.add(new THREE.SphereGeometry(0.155, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2), m, x, 0.56, z);
+    b.cyl(0.13, 0.15, 0.06, m, x, 0.03, z, 'y', 10);
+    b.cyl(0.09, 0.09, 0.1, rust, x, 0.74, z, 'y', 8);                                     // collar
+    b.cyl(0.025, 0.025, 0.08, steel, x, 0.73, z, 'y', 6);                                 // valve
+  };
+  const gasGreen = mat(0x5a6a3c, { roughness: 0.5 });
+  gasCyl(FRONT + 0.25, 4.55, gasGreen); gasCyl(FRONT + 0.25, 4.9, gasGreen); gasCyl(FRONT + 0.6, 4.74, mat(0x7a3a2a, { roughness: 0.6 }));
+  b.box(0.012, 0.03, 0.78, steel, FRONT + 0.42, 0.52, 4.73);
+  solid(FRONT, FRONT + 0.78, 4.38, 5.07);
+  // An oil drum that catches the drip from the corner of the roof.
+  b.cyl(0.29, 0.29, 0.86, mat(0x2f4a44, { metalness: 0.3, roughness: 0.6 }), FRONT + 0.6, 0.43, 5.5);
+  b.cyl(0.3, 0.3, 0.03, rust, FRONT + 0.6, 0.6, 5.5); b.cyl(0.3, 0.3, 0.03, rust, FRONT + 0.6, 0.26, 5.5);
+  b.cyl(0.26, 0.26, 0.01, mat(0x06090a, { roughness: 0.1 }), FRONT + 0.6, 0.83, 5.5);     // rainwater
+  solid(FRONT + 0.3, FRONT + 0.9, 5.2, 5.8);
+
+  // A bicycle leaning on the wall, where it is left every night.
+  {
+    const frame = mat(0x23382e, { roughness: 0.6, metalness: 0.2 });
+    const M = new THREE.Matrix4().makeTranslation(FRONT + 0.52, 0, -5.0).multiply(new THREE.Matrix4().makeRotationZ(0.21));
+    const part = (geo, m) => b.add(geo.applyMatrix4(M), m);
+    const tube = (y0, z0, y1, z1, m = frame, r = 0.02, x0 = 0, x1 = 0) => {
+      const a = new THREE.Vector3(x0, y0, z0), d = new THREE.Vector3(x1, y1, z1).sub(a), len = d.length();
+      const geo = new THREE.CylinderGeometry(r, r, len, 5).translate(0, len / 2, 0);
+      geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate(a.x, a.y, a.z);
+      part(geo.toNonIndexed(), m);
+    };
+    const R = 0.33, zf = -0.54, zr = 0.52;       // wheel radius; front and rear axles (the front points up the road)
+    for (const z of [zf, zr]) {
+      part(new THREE.TorusGeometry(R, 0.024, 5, 14).rotateY(Math.PI / 2).translate(0, R, z).toNonIndexed(), blackMat);
+      part(new THREE.TorusGeometry(R - 0.035, 0.012, 4, 14).rotateY(Math.PI / 2).translate(0, R, z).toNonIndexed(), steel);
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI + 0.3; tube(R - Math.sin(a) * (R - 0.04), z - Math.cos(a) * (R - 0.04), R + Math.sin(a) * (R - 0.04), z + Math.cos(a) * (R - 0.04), steel, 0.006); }
+    }
+    tube(R, zr, 0.3, 0.05); tube(0.3, 0.05, 0.86, 0.2); tube(R, zr, 0.72, 0.17, frame, 0.014);   // stays, seat tube
+    tube(0.3, 0.05, 0.78, -0.4); tube(0.82, 0.19, 0.84, -0.4);                              // down tube, top tube
+    tube(R, zf, 1.0, -0.38, frame, 0.018);                                                // fork and head
+    tube(1.0, -0.38, 1.0, -0.38, steel, 0.014, -0.26, 0.26);                              // handlebar
+    for (const x of [-0.26, 0.26]) tube(1.0, -0.38, 1.0, -0.26, blackMat, 0.02, x, x);    // grips
+    part(new THREE.BoxGeometry(0.13, 0.05, 0.26).translate(0, 0.9, 0.22).toNonIndexed(), blackMat);   // saddle
+    part(new THREE.BoxGeometry(0.16, 0.02, 0.4).translate(0, 0.72, 0.6).toNonIndexed(), steel);       // rack
+    tube(0.72, 0.78, R, zr, steel, 0.008, 0.07, 0.07); tube(0.72, 0.78, R, zr, steel, 0.008, -0.07, -0.07);
+    part(new THREE.BoxGeometry(0.3, 0.2, 0.24).translate(0, 0.9, -0.62).toNonIndexed(), mat(0x3a3428, { roughness: 1 }));   // rattan basket
+    part(new THREE.BoxGeometry(0.02, 0.16, 0.5).translate(0, 0.68, zr).toNonIndexed(), frame);        // mudguard stay
+    solid(FRONT, FRONT + 0.8, -5.9, -4.1);
   }
+
+  // Plastic chairs for sale, hung from the awning beam on raffia.
+  {
+    const chair = (m, x, y, z, rx, ry) => {
+      const M = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')), new THREE.Vector3(1, 1, 1));
+      const p = (w, h, d, px, py, pz, r) => { const g = new THREE.BoxGeometry(w, h, d); if (r) g.rotateX(r); b.add(g.translate(px, py, pz).applyMatrix4(M), m); };
+      p(0.42, 0.03, 0.4, 0, 0, 0);                                                        // seat (the chair's origin)
+      p(0.42, 0.2, 0.03, 0, 0.36, -0.21, -0.1); p(0.42, 0.06, 0.03, 0, 0.14, -0.2);       // back, with a gap
+      for (const sx of [-1, 1]) { p(0.04, 0.3, 0.03, sx * 0.19, 0.18, -0.2); for (const sz of [-1, 1]) p(0.04, 0.42, 0.04, sx * 0.2, -0.21, sz * 0.19, sz * -0.1); }
+    };
+    const redPlastic = mat(0x9a2a22, { roughness: 0.5 }), bluePlastic = mat(0x2a5a7a, { roughness: 0.5 });
+    const cord = mat(0xa89a6a);
+    for (const [z, m, n] of [[-4.75, redPlastic, 3], [-3.9, bluePlastic, 2]]) {
+      for (let i = 0; i < n; i++) chair(m, FRONT + 1.55, 2.02 - i * 0.07, z + i * 0.05, -0.75, Math.PI / 2 + (z > 0 ? 0.4 : -0.1));
+      b.box(0.012, 0.62, 0.012, cord, FRONT + 1.55, 2.68, z);
+    }
+    b.box(0.06, 0.06, W, wallDark, FRONT + 1.55, 3.0, 0);                                 // the beam they hang from
+  }
+
+  // The five-foot way: a masonry column under the awning, paint worn off to shoulder height.
+  b.box(0.36, 2.95, 0.36, wall, FRONT + 2.2, 1.475, -1.3);
+  b.box(0.38, 1.0, 0.38, wallDark, FRONT + 2.2, 0.5, -1.3);
+  b.box(0.46, 0.1, 0.46, wall, FRONT + 2.2, 2.9, -1.3);
+  solid(FRONT + 2.0, FRONT + 2.4, -1.5, -1.1);
+
+  // The monsoon drain along the front, slabs across it where people step.
+  b.box(0.34, 0.02, 13.4, mat(0x030404, { roughness: 0.2 }), FRONT + 1.85, 0.0, 0);
+  for (const x of [1.66, 2.04]) b.box(0.07, 0.09, 13.4, concrete, FRONT + x, 0.03, 0);
+  for (const [z, len] of [[3.6, 1.5], [-0.2, 1.1], [-4.6, 0.9]]) b.box(0.52, 0.06, len, concrete, FRONT + 1.85, 0.07, z);
+  const grate = texture(16, 16, (g) => { g.clearRect(0, 0, 16, 16); g.fillStyle = '#4a4038'; for (let x = 0; x < 16; x += 4) g.fillRect(x, 0, 2, 16); g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); });
+  grate.wrapT = THREE.RepeatWrapping; grate.repeat.set(1, 3);
+  const grating = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 1.0), new THREE.MeshStandardMaterial({ map: grate, alphaTest: 0.5, roughness: 0.7, metalness: 0.4 }));
+  grating.rotation.x = -Math.PI / 2; grating.position.set(FRONT + 1.85, 0.072, 1.9);
+  local.add(grating);
+
+  // Plants somebody waters: mother-in-law's tongue by the door, a bush at the corner, tins at the column.
+  const terracotta = mat(0x8a4a30), leaf = mat(0x2f5a34, { roughness: 0.7 }), leafPale = mat(0x55783c, { roughness: 0.7 });
+  const pot = (x, z, r, h, m = terracotta) => { b.cyl(r, r * 0.75, h, m, x, h / 2, z, 'y', 8); b.cyl(r * 0.9, r * 0.9, 0.01, mat(0x1a140e), x, h - 0.005, z, 'y', 8); };
+  const blades = (x, z, y, n, tall) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rnd(), hgt = tall * (0.6 + rnd() * 0.5), lean = 0.1 + rnd() * 0.22;
+      const geo = new THREE.ConeGeometry(0.035, hgt, 4).scale(1, 1, 0.35).translate(0, hgt / 2, 0).rotateZ(lean).rotateY(a);
+      b.add(geo, i % 3 ? leaf : leafPale, x + Math.cos(a) * 0.03, y, z - Math.sin(a) * 0.03);
+    }
+  };
+  pot(FRONT + 0.3, 2.92, 0.15, 0.26); blades(FRONT + 0.3, 2.92, 0.24, 8, 0.75);
+  pot(FRONT + 2.58, -1.3, 0.13, 0.22, mat(0x6a6e6c, { metalness: 0.3 })); blades(FRONT + 2.58, -1.3, 0.2, 6, 0.5);
+  pot(FRONT + 2.2, -0.92, 0.11, 0.2); b.add(new THREE.IcosahedronGeometry(0.17, 0), leafPale, FRONT + 2.2, 0.36, -0.92);
+  pot(FRONT + 0.75, 6.45, 0.24, 0.4);
+  for (const [dx, dy, dz, r] of [[0, 0.75, 0, 0.3], [0.16, 0.95, 0.1, 0.22], [-0.14, 0.98, -0.08, 0.2]]) b.add(new THREE.IcosahedronGeometry(r, 0), leaf, FRONT + 0.75 + dx, dy, 6.45 + dz);
+  b.cyl(0.025, 0.03, 0.4, wood, FRONT + 0.75, 0.55, 6.45, 'y', 5);
+  solid(FRONT + 0.5, FRONT + 1.0, 6.2, 6.7);
+
+  // The rubbish bin at the far corner, lid up on what would not fit.
+  const binGreen = mat(0x2a4a36, { roughness: 0.6 });
+  b.cyl(0.3, 0.24, 0.8, binGreen, FRONT + 0.95, 0.4, -6.6, 'y', 10);
+  b.cyl(0.32, 0.32, 0.04, binGreen, FRONT + 0.8, 0.95, -6.6, 'y', 10);
+  b.add(new THREE.IcosahedronGeometry(0.26, 0), mat(0x0b0b0c, { roughness: 0.4 }), FRONT + 0.97, 0.84, -6.6);
+  b.add(new THREE.IcosahedronGeometry(0.3, 0).scale(1, 0.7, 1), mat(0x0b0b0c, { roughness: 0.4 }), FRONT + 1.45, 0.2, -6.9);
+  b.box(0.5, 0.03, 0.4, mat(0x7a6648), FRONT + 0.6, 0.02, -7.25, [0, 0.4, 0]);            // flattened cardboard
+  solid(FRONT + 0.63, FRONT + 1.27, -6.92, -6.28);
+
+  // On the walls: what was pasted up and never taken down.
+  const paper = (w, h, tw, th, x, y, z, ry, draw, tilt = 0) => {
+    const t = texture(tw, th, (g, cw, ch) => {
+      draw(g, cw, ch);
+      for (let i = 0; i < tw * th / 14; i++) { g.fillStyle = `rgba(170,160,135,${0.15 + rnd() * 0.4})`; g.fillRect(rnd() * cw, rnd() * ch, 1 + rnd() * 3, 1); }   // faded
+      for (let i = 0; i < 4; i++) { g.fillStyle = 'rgba(70,56,40,0.22)'; g.fillRect(rnd() * cw, 0, 1 + rnd() * 2, ch * (0.3 + rnd() * 0.7)); }                  // rain down the wall
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0x161616, roughness: 0.9 }));
+    m.position.set(x, y, z); m.rotation.set(0, ry, tilt, 'YXZ');
+    local.add(m);
+  };
+  const HEAD = 'bold 11px "Trebuchet MS", sans-serif', SMALL = 'bold 7px monospace';
+  // Night market.
+  paper(0.62, 0.86, 48, 66, FRONT + 0.012, 1.62, 4.86, Math.PI / 2, (g, w, h) => {
+    g.fillStyle = '#c9b46a'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#7d2a20'; g.fillRect(0, 0, w, 16); g.fillRect(0, h - 9, w, 9);
+    g.fillStyle = '#efe6c8'; g.textAlign = 'center'; g.font = HEAD; g.fillText('PASAR', w / 2, 12);
+    g.fillStyle = '#7d2a20'; g.font = 'bold 13px "Trebuchet MS", sans-serif'; g.fillText('MALAM', w / 2, 30);
+    g.fillStyle = '#2c4a52'; g.font = SMALL; g.fillText('SETIAP SABTU', w / 2, 41); g.fillText('KM 118', w / 2, 51);
+    for (let x = 4; x < w - 4; x += 8) { g.fillStyle = ['#8a2c22', '#2c4a52', '#c98a2a'][(x / 8) % 3 | 0]; g.beginPath(); g.moveTo(x, 17); g.lineTo(x + 7, 17); g.lineTo(x + 3.5, 22); g.fill(); }   // bunting
+  }, 0.03);
+  // Tuition, with the tear-off numbers mostly torn off.
+  paper(0.42, 0.56, 36, 48, FRONT + 0.012, 1.5, 5.58, Math.PI / 2, (g, w, h) => {
+    g.fillStyle = '#d6d2c0'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#1e2a4a'; g.textAlign = 'center'; g.font = 'bold 9px "Trebuchet MS", sans-serif'; g.fillText('KELAS', w / 2, 10); g.fillText('TUISYEN', w / 2, 20);
+    g.font = '6px monospace'; g.fillText('MATH · SAINS', w / 2, 29);
+    for (let x = 1; x < w; x += 6) if (rnd() > 0.55) { g.fillStyle = '#d6d2c0'; g.strokeStyle = '#555'; g.strokeRect(x + 0.5, 34.5, 5, 13); } else { g.fillStyle = '#77705f'; g.fillRect(x, 34, 6, 14); }
+  }, -0.05);
+  // A lost cat.
+  paper(0.4, 0.52, 36, 46, FRONT + 0.012, 1.55, -5.5, Math.PI / 2, (g, w, h) => {
+    g.fillStyle = '#dcd8c8'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#8a2c22'; g.textAlign = 'center'; g.font = 'bold 10px "Trebuchet MS", sans-serif'; g.fillText('HILANG', w / 2, 10);
+    g.fillStyle = '#4a4a44'; g.fillRect(7, 13, 22, 18);
+    g.fillStyle = '#b8823a'; g.beginPath(); g.arc(18, 24, 6, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(12, 21); g.lineTo(13, 15); g.lineTo(17, 19); g.fill(); g.beginPath(); g.moveTo(24, 21); g.lineTo(23, 15); g.lineTo(19, 19); g.fill();
+    g.fillStyle = '#1a1a1a'; g.fillRect(15, 23, 2, 2); g.fillRect(20, 23, 2, 2);
+    g.font = '6px monospace'; g.fillText('"OYEN"', w / 2, 38); g.fillText('KUCING JINGGA', w / 2, 44);
+  }, 0.06);
+  // Cold drinks, hand-painted on tin.
+  paper(0.8, 0.5, 64, 40, FRONT + 0.012, 2.25, -4.9, Math.PI / 2, (g, w, h) => {
+    g.fillStyle = '#2c4a52'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#c9c2a4'; g.strokeRect(2.5, 2.5, w - 5, h - 5);
+    g.fillStyle = '#e6dcb8'; g.textAlign = 'center'; g.font = HEAD; g.fillText('MINUMAN', w / 2 + 6, 16); g.fillText('SEJUK', w / 2 + 6, 30);
+    g.fillStyle = '#c98a2a'; g.fillRect(7, 14, 6, 18); g.fillRect(8.5, 8, 3, 7);          // a bottle
+  });
+  // The calendar: a mountain view over a month of days, crossed off as far as he got.
+  paper(0.3, 0.44, 30, 44, FRONT + 0.012, 1.78, 2.34, Math.PI / 2, (g, w, h) => {
+    g.fillStyle = '#e4dfcc'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#6a94a4'; g.fillRect(2, 2, w - 4, 14);
+    g.fillStyle = '#3c5a44'; g.beginPath(); g.moveTo(2, 16); g.lineTo(10, 6); g.lineTo(16, 12); g.lineTo(22, 5); g.lineTo(w - 2, 16); g.fill();
+    g.fillStyle = '#8a2c22'; g.fillRect(2, 17, w - 4, 3);
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) {
+      const day = r * 7 + c;
+      if (day > 30) break;
+      g.fillStyle = c === 0 ? '#8a2c22' : '#2a2a2a'; g.fillRect(3 + c * 3.6, 23 + r * 4, 2, 2);
+      if (day < 17) { g.fillStyle = 'rgba(30,40,90,0.75)'; g.fillRect(2.5 + c * 3.6, 24 + r * 4, 3, 0.8); }
+    }
+  }, -0.02);
+
+  // A dim window in the side wall: the back room, a curtain, a light left on for nobody.
+  const backTex = texture(32, 28, (g, w, h) => {
+    g.fillStyle = '#6a5a2c'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 4) { g.fillStyle = `rgba(30,22,8,${0.15 + rnd() * 0.3})`; g.fillRect(x, 0, 2, h); }   // folds of the curtain
+    g.fillStyle = 'rgba(150,130,70,0.5)'; g.fillRect(19, 0, 2, h);                         // where it does not quite close
+    g.fillStyle = '#0c0b08'; for (let y = 4; y < h; y += 5) g.fillRect(0, y, w, 1);        // louvres
+    for (let x = 7; x < w; x += 8) g.fillRect(x, 0, 1, h);                                 // bars
+  });
+  const backWin = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.82), new THREE.MeshBasicMaterial({ map: backTex, color: new THREE.Color(1.5, 1.25, 0.6) }));
+  backWin.position.set(FRONT - 4.6, 1.8, W / 2 + 0.012);
+  local.add(backWin);
+  for (const y of [1.35, 2.25]) b.box(1.1, 0.08, 0.1, wallDark, FRONT - 4.6, y, W / 2 + 0.02);
+  for (const x of [-0.52, 0.52]) b.box(0.07, 0.9, 0.08, wallDark, FRONT - 4.6 + x, 1.8, W / 2 + 0.02);
+  const backGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xa07a30, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+  backGlow.position.set(FRONT - 4.6, 1.8, W / 2 + 0.25); backGlow.scale.set(2.6, 2.2, 1);
+  local.add(backGlow);
+
+  // Rain off the awning: a row of drips along its edge, and the puddles they have worn.
+  const DRIPS = 14, EDGE_X = FRONT + 2.52, EDGE_Y = 2.9;
+  const drips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.022, 0.13, 0.022), new THREE.MeshBasicMaterial({ color: 0x9fc0c4 }), DRIPS);
+  drips.frustumCulled = false;
+  const dripAt = Array.from({ length: DRIPS }, (_, i) => ({ z: -6 + (i + 0.2 + rnd() * 0.6) * (12 / DRIPS), period: 0.9 + rnd() * 2.2, phase: rnd() * 3 }));
+  local.add(drips);
+  const puddle = mat(0x050708, { roughness: 0.08, metalness: 0.3 });
+  for (const d of dripAt) if (rnd() > 0.35) b.cyl(0.12 + rnd() * 0.14, 0.12, 0.004, puddle, EDGE_X + (rnd() - 0.5) * 0.1, -0.006, d.z, 'y', 8);
+  for (let i = 0; i < 9; i++) b.box(0.02, 0.1 + rnd() * 0.25, 0.05 + rnd() * 0.08, rust, FRONT + 2.435, 2.95 - rnd() * 0.05, -6 + rnd() * 12);   // rust tears on the edge
+
+  b.build(local);
 
   // A lightbox sign on a pole at the corner of the plot: the one thing that shows from up the
   // road, long before the headlights reach the shop.
@@ -273,6 +522,8 @@ function buildLimsStore(place) {
 
   place.local.add(local);
   let buzz = 0;
+  const dripM = new THREE.Matrix4();
+  const FALL = Math.sqrt(EDGE_Y / 4.9);   // seconds for a drop to reach the ground
   return {
     colliders,
     slot: slotAt,
@@ -292,6 +543,14 @@ function buildLimsStore(place) {
       haze.material.opacity = 0.2 + 0.3 * on;
       tubeMat.color.setHex(on > 0.5 ? 0xdff4ee : on > 0 ? 0x6a7a76 : 0x2a302e);
       chill.intensity = 3 + Math.sin(t * 50) * 0.1;
+      // Each drip swells on the edge, lets go, falls, and starts again.
+      for (let i = 0; i < DRIPS; i++) {
+        const d = dripAt[i], u = (t + d.phase) % d.period - (d.period - FALL);
+        if (u > 0) dripM.makeScale(1, 1, 1).setPosition(EDGE_X, EDGE_Y - 4.9 * u * u, d.z);
+        else dripM.makeScale(1.3, 0.3, 1.3).setPosition(EDGE_X, EDGE_Y, d.z);
+        drips.setMatrixAt(i, dripM);
+      }
+      drips.instanceMatrix.needsUpdate = true;
     },
   };
 }
@@ -306,7 +565,7 @@ export const PLACES = [
     build: buildLimsStore,
   },
 ];
-export const DROPS_TOTAL = 12;
+export const DROPS_PER_NIGHT = 1;   // each night has exactly one delivery
 
 for (const def of PLACES) {
   def.s = (def.km - START_KM) * KM;

@@ -7,7 +7,7 @@ import { PixelPass, PALETTES } from './pixel.js';
 import { Audio } from './audio.js';
 import { Traffic } from './traffic.js';
 import { BEATS, CRASH_LINES, Subtitles } from './story.js';
-import { Places, PLACES, DROPS_TOTAL } from './places.js';
+import { Places, PLACES, DROPS_PER_NIGHT } from './places.js';
 import { OnFoot } from './onfoot.js';
 
 const $ = (id) => document.getElementById(id);
@@ -398,6 +398,7 @@ function step(dt) {
   rain.update(dt, lorry.group.position, fx * g.speed, fz * g.speed, fx, fz);
 
   const clock = g.glitchT > 0 || g.crashT > 0 ? '2:47' : clockText();
+  updateNav(dt);
   lorry.drawDashboard(dt, { kmh: g.speed * 3.6, clock, clockGlitch: g.glitchT > 0, km: g.km, highBeams: lorry.highBeams, wipers: lorry.wipersOn, radio: g.radio, window: g.window });
 }
 
@@ -608,9 +609,9 @@ function backInCab() {
     g.dropsDone = d.place.def.drop;
     g.auto = null;   // the lorry is his again
     g.dread = Math.max(g.dread, 0.5);
-    subs.hint(`Drop ${g.dropsDone}/${DROPS_TOTAL} done. Pull out and drive on. More stops come in a later build.`, 9);
-    if (g.radioStatic) subs.say('MARGE', "Got your scan, hon. One down. ...Lot of static on your end. You leave that radio on?");
-    else subs.say('MARGE', 'Got your scan, hon. One down, eleven to go.');
+    subs.hint(`Night ${d.place.def.night} delivery done. Pull out and drive on. More nights come in a later build.`, 9);
+    if (g.radioStatic) subs.say('MARGE', "Got your scan, hon. That's tonight's one done. ...Lot of static on your end. You leave that radio on?");
+    else subs.say('MARGE', "Got your scan, hon. That's your one for tonight.");
   } else subs.hint(`The parcel for ${d.place.def.name} is still in the back.`, 6);
 }
 
@@ -625,6 +626,7 @@ function worldIdle(dt, at, fx = 0, fz = -1) {
   if ((wiper === 'end' || wiper === 'top') && at.distanceTo(lorry.group.position) < 6) audio.wiperThunk();
   rain.update(dt, at, 0, 0, fx, fz);
   const clock = g.glitchT > 0 ? '2:47' : clockText();
+  updateNav(dt);
   lorry.drawDashboard(dt, { kmh: 0, clock, clockGlitch: g.glitchT > 0, km: g.km, highBeams: lorry.highBeams, wipers: lorry.wipersOn, radio: g.radio, window: g.window });
 }
 
@@ -650,7 +652,7 @@ function deliver() {
   d.stage = 'back'; d.steps = 0; d.refYaw = foot.yaw;
   foot.setCarrying(false);
   audio.rustle(); audio.beep();
-  $('scan-text').innerHTML = `<b>Delivered</b>\n${clockText()} AM\n${def.name}\n${def.drop}/${DROPS_TOTAL}`;
+  $('scan-text').innerHTML = `<b>Delivered</b>\n${clockText()} AM\n${def.name}\nNight ${def.night} \u00b7 ${DROPS_PER_NIGHT}/${DROPS_PER_NIGHT}`;
   $('scanner').hidden = false;
   g.scanT = 5;
 }
@@ -707,6 +709,7 @@ function stepFoot(dt) {
   const fov = keys.Focus || keys.Space ? 30 : 68;
   if (Math.abs(foot.camera.fov - fov) > 0.1) { foot.camera.fov += (fov - foot.camera.fov) * Math.min(1, dt * 8); foot.camera.updateProjectionMatrix(); }
   const clock = g.glitchT > 0 ? '2:47' : clockText();
+  updateNav(dt);
   lorry.drawDashboard(dt, { kmh: 0, clock, clockGlitch: g.glitchT > 0, km: g.km, highBeams: lorry.highBeams, wipers: lorry.wipersOn, radio: g.radio, window: g.window });
   return walking;
 }
@@ -717,6 +720,12 @@ foot.onStep = () => {
   audio.step(0.3, 0.95 + Math.random() * 0.1, gravel);
   if (d.stage === 'back' && ++d.steps > 2 && d.quietT <= 0) d.echo.push({ t: g.time + 0.34, gravel, vol: Math.min(0.26, 0.07 * (d.steps - 2)) });
 };
+
+// The phone's sat-nav: where the lorry is, and the night's delivery if it is still to do.
+function updateNav(dt, speed = g.speed) {
+  const dest = PLACES.find((p) => p.drop > g.dropsDone) || null;
+  lorry.nav.update(dt, { s: g.s, x: g.x, z: g.z, yaw: g.yaw, speed, mins: 72 + g.time / 4, dest });
+}
 
 function clockText() {
   const mins = 72 + Math.floor(g.time / 4); // starts at 1:12, one game minute every 4 seconds
@@ -818,6 +827,7 @@ function frame(now) {
     places.update(g.s, g.time);
     lorry.updateGlass(dt, 12, 1);
     rain.update(dt, lorry.group.position, -Math.sin(g.yaw) * 12, -Math.cos(g.yaw) * 12, -Math.sin(g.yaw), -Math.cos(g.yaw));
+    updateNav(dt, 12);
     lorry.drawDashboard(dt, { kmh: 43, clock: '1:12', km: g.km });
   }
   updateHud();

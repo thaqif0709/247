@@ -2,7 +2,7 @@
 // parcel under his left arm. Used at delivery stops, when he climbs down from the cab.
 import * as THREE from 'three';
 import { buildCupHand } from './hands.js';
-import { LAYER_MAIN_ONLY } from './lorry.js';
+import { LAYER_MAIN_ONLY, LAYER_OUTSIDE_ONLY } from './lorry.js';
 
 const EYE_HEIGHT = 1.65;
 const WALK = 1.75;          // metres per second: he is tired, it is raining
@@ -25,6 +25,7 @@ export class OnFoot {
     this.rig.rotation.order = 'YXZ';
     this.camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.05, 400);
     this.camera.layers.enable(LAYER_MAIN_ONLY);   // the cab's interior, seen through its windows
+    this.camera.layers.enable(LAYER_OUTSIDE_ONLY);   // and the glow round its lamps
     this.rig.add(this.camera);
     this.rig.visible = false;
     scene.add(this.rig);

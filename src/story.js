@@ -4,7 +4,7 @@
 export const BEATS = [
   {
     id: 'intro', when: (g) => g.time > 3,
-    say: [['MARGE', "Evening, hon. Route 9 tonight. Twelve drops on the manifest. Roads are slick, so take it slow."]],
+    say: [['MARGE', "Evening, hon. Route 9 tonight. Just the one delivery on the manifest. Roads are slick, so take it slow."]],
   },
   {
     id: 'coffee', when: (g) => g.dist > 700,
@@ -31,12 +31,12 @@ export const BEATS = [
   },
   {
     id: 'good-time', when: (g) => g.km >= 113.05,
-    say: [['MARGE', "You're making good time, hon. First drop's just past kilometre one-sixteen."]],
+    say: [['MARGE', "You're making good time, hon. Your drop's just past kilometre one-sixteen."]],
   },
   {
     id: 'drop1-near', when: (g) => g.km >= 115.85 && g.km < 116.15 && g.dropsDone === 0,
     say: [['MARGE', "That's Lim's store coming up on your left, hon. He'll be long asleep. Parcel goes through the slot by the shutter."]],
-    hint: "Drop 1/12 \u00b7 Lim's Sundry Store \u00b7 on the left",
+    hint: "Night 1 delivery \u00b7 Lim's Sundry Store \u00b7 on the left",
   },
 ];
 

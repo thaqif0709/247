@@ -2,9 +2,12 @@
 // Lorry space: x right, y up, -z forward. Origin is on the ground under the cab.
 import * as THREE from 'three';
 import { buildHand, buildCupHand, inCab } from './hands.js';
+import { Batch } from './batch.js';
+import { PhoneNav } from './gps.js';
 
 export const LAYER_MAIN_ONLY = 1;   // cab interior: seen by the driver, not in mirrors
 export const LAYER_MIRROR_ONLY = 2; // things that exist only in the mirrors
+export const LAYER_OUTSIDE_ONLY = 3; // seen on foot, never from the driver's seat: lamp halos
 
 // Right-hand drive (Malaysia / UK): the driver sits on the right.
 export const EYE = new THREE.Vector3(0.55, 2.45, 0);
@@ -100,12 +103,14 @@ export class Lorry {
     this.buildDashboard();
     this.buildRulesCard();
     this.buildLights();
+    this.buildPhone();
     this.buildControls();
+    this.buildExterior();
 
     this.wiperAngle = WIPER_REST;
     this.wiperPhase = 0;
     this.wipersOn = false;
-    this.highBeams = false;
+    this.setHighBeams(false);
   }
 
   buildCab() {
@@ -243,9 +248,16 @@ export class Lorry {
     c.width = 512; c.height = 128;
     const g = c.getContext('2d');
     g.fillStyle = '#8c8a80'; g.fillRect(0, 0, 512, 128);
+    for (let x = 0; x < 512; x += 32) { g.fillStyle = 'rgba(40,40,36,0.28)'; g.fillRect(x, 0, 1, 128); g.fillStyle = 'rgba(255,255,245,0.12)'; g.fillRect(x + 1, 0, 1, 128); }   // panel seams
     g.fillStyle = '#7a3324'; g.fillRect(0, 88, 512, 14);
+    g.fillStyle = '#c9c2a4'; g.fillRect(0, 104, 512, 3);
     g.fillStyle = '#2a2a2a'; g.font = 'bold 46px monospace'; g.textAlign = 'center';
     g.fillText('HALLOWAY FREIGHT', 256, 66);
+    // Road dirt thrown up along the bottom, streaks from the roof.
+    let seed = 247;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let i = 0; i < 500; i++) { const y = 128 - rnd() * rnd() * 46; g.fillStyle = `rgba(52,46,38,${0.1 + rnd() * 0.25})`; g.fillRect(rnd() * 512, y, 1 + rnd() * 3, 1 + rnd() * 2); }
+    for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(50,48,42,0.14)'; g.fillRect(rnd() * 512, 0, 1 + rnd() * 2, 10 + rnd() * 60); }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const side = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 });
@@ -259,13 +271,12 @@ export class Lorry {
     this.group.add(cabBody);
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9 });
     for (const z of [-0.2, 8.5, 9.9]) for (const x of [-1.15, 1.15]) {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 14).rotateZ(Math.PI / 2), wheelMat);
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 16).rotateZ(Math.PI / 2), wheelMat);
       w.position.set(x, 0.5, z);
       this.group.add(w);
     }
     // Tail lights wash the road behind in red (visible in the mirrors).
-    const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2010 });
-    this.group.add(box(0.25, 0.12, 0.05, tailMat, -1.0, 1.2, 11.32), box(0.25, 0.12, 0.05, tailMat, 1.0, 1.2, 11.32));
+    // (the lamp clusters themselves are in buildExterior)
     // Amber side marker lights along the trailer: a line of lights in each mirror.
     const marker = new THREE.MeshBasicMaterial({ color: 0xffa020 });
     for (let z = 2.0; z <= 11; z += 1.8) for (const x of [-1.27, 1.27]) this.group.add(box(0.03, 0.07, 0.1, marker, x, 1.15, z));
@@ -417,6 +428,231 @@ export class Lorry {
     card.rotation.set(-1.25, 0, -0.12);
     this.group.add(onLayer(card, LAYER_MAIN_ONLY));
     this.card = card;
+  }
+
+
+  // The phone in its holder, on the dash to the right of the wheel: the sat-nav.
+  buildPhone() {
+    const nav = (this.nav = new PhoneNav());
+    const at = new THREE.Vector3(1.01, 2.085, -0.54);
+    nav.group.position.copy(at);
+    nav.group.lookAt(EYE.x - 0.05, EYE.y - 0.06, EYE.z);   // screen (+z) turned to the driver
+    const plastic = new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.8 });
+    const mount = new THREE.Group();
+    // A short stalk from a pad on the dash top to the ball joint behind the phone.
+    const foot = new THREE.Vector3(1.03, 1.925, -0.62);
+    const ball = new THREE.Vector3(0, 0, -0.03).applyQuaternion(nav.group.quaternion).add(at);
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 1, 8).translate(0, 0.5, 0), plastic);
+    bone(stalk, foot, ball, new THREE.Vector3());
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.012, 12), plastic);
+    pad.position.copy(foot);
+    mount.add(stalk, pad, nav.group);
+    this.group.add(onLayer(mount, LAYER_MAIN_ONLY));
+    this.navAt = at;
+  }
+
+  // Everything that makes it a lorry from the outside: the cab's face and lamps, wheels and
+  // arches, tanks, rails, the trailer's trim and rear. Nothing here may show from the driver's
+  // seat: it all sits below the line of the dash, above the roof, or behind the cab.
+  buildExterior() {
+    const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
+    const paint = std(0x5c1f18, { roughness: 0.6 });
+    const cream = std(0xb9b29a, { roughness: 0.8 });
+    const black = std(0x0d0d0e, { roughness: 0.85 });
+    const steel = std(0x7d8286, { roughness: 0.4, metalness: 0.25 });
+    const iron = std(0x2c2d2e, { roughness: 0.65, metalness: 0.3 });
+    const rubber = std(0x070707, { roughness: 0.95 });
+    const amberOff = new THREE.MeshStandardMaterial({ color: 0x8a4a0c, emissive: 0x4a2204, roughness: 0.4 });
+    const amberOn = new THREE.MeshBasicMaterial({ color: 0xffa020 });
+    const red = new THREE.MeshBasicMaterial({ color: 0xff2010 });
+    const redDim = new THREE.MeshStandardMaterial({ color: 0x7a1408, emissive: 0x3a0603, roughness: 0.4 });
+    const whiteOff = new THREE.MeshStandardMaterial({ color: 0x8c8c84, emissive: 0x161614, roughness: 0.3 });
+    const b = new Batch();
+    const label = (w, h, draw) => {
+      const { ctx, tex } = canvasTexture(w, h);
+      draw(ctx, w, h);
+      return tex;
+    };
+
+    // ---- The cab's face ----
+    b.box(2.42, 1.34, 0.12, paint, 0, 1.15, -1.27);                   // fascia, stopping short of the dash line
+    b.box(2.42, 0.07, 0.125, cream, 0, 1.53, -1.27);                  // company stripe
+    b.box(1.34, 0.6, 0.05, black, 0, 1.12, -1.335);                   // grille
+    for (let i = 0; i < 5; i++) b.box(1.26, 0.035, 0.03, steel, 0, 0.9 + i * 0.11, -1.365);
+    for (const x of [-0.66, 0.66]) b.box(0.04, 0.62, 0.04, steel, x, 1.12, -1.36);
+    b.box(1.38, 0.04, 0.04, steel, 0, 1.44, -1.36); b.box(1.38, 0.04, 0.04, steel, 0, 0.8, -1.36);
+    b.box(2.52, 0.3, 0.2, iron, 0, 0.5, -1.4);                        // bumper
+    b.box(2.3, 0.14, 0.1, black, 0, 0.29, -1.33);                     // valance
+    for (const x of [-0.75, 0.75]) b.box(0.07, 0.1, 0.05, steel, x, 0.5, -1.51);   // tow eyes
+    const lensLow = (this.lensLow = new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const lensHigh = (this.lensHigh = new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const lens = (r, mat, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.03, 12).rotateX(Math.PI / 2), mat);
+      m.position.set(x, y, z);
+      this.group.add(m);
+    };
+    for (const s of [-1, 1]) {
+      b.box(0.5, 0.3, 0.06, black, s * 0.87, 0.98, -1.34);            // headlight unit
+      b.box(0.54, 0.03, 0.08, steel, s * 0.87, 1.145, -1.345); b.box(0.54, 0.03, 0.08, steel, s * 0.87, 0.815, -1.345);
+      lens(0.11, lensLow, s * 0.95, 0.98, -1.37);
+      lens(0.085, lensHigh, s * 0.73, 0.98, -1.37);
+      b.box(0.09, 0.3, 0.07, amberOff, s * 1.165, 0.98, -1.335);      // indicator, wrapped round the corner
+      b.box(0.04, 0.12, 0.08, amberOff, s * 1.215, 1.3, -1.27);        // side repeater
+      b.box(0.16, 0.07, 0.04, whiteOff, s * 0.95, 0.5, -1.51);        // fog lamp
+    }
+    const plateTex = label(128, 32, (g, w, h) => {
+      g.fillStyle = '#0a0a0a'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#b8b8b0'; g.lineWidth = 2; g.strokeRect(2, 2, w - 4, h - 4);
+      g.fillStyle = '#e8e8e0'; g.font = 'bold 24px monospace'; g.textAlign = 'center'; g.fillText('WHF 2470', w / 2, 25);
+    });
+    const plateMat = new THREE.MeshStandardMaterial({ map: plateTex, emissiveMap: plateTex, emissive: 0x555555, roughness: 0.5 });
+    const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.13), plateMat);
+    frontPlate.position.set(0, 0.5, -1.502); frontPlate.rotation.y = Math.PI;
+    this.group.add(frontPlate);
+    const nameTex = label(256, 32, (g, w, h) => {
+      g.fillStyle = '#5c1f18'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#d9d2bd'; g.font = 'bold 27px monospace'; g.textAlign = 'center'; g.fillText('HALLOWAY', w / 2, 26);
+    });
+    const nameplate = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.16), new THREE.MeshStandardMaterial({ map: nameTex, emissiveMap: nameTex, emissive: 0x1a1a1a, roughness: 0.6 }));
+    nameplate.position.set(0, 1.67, -1.332); nameplate.rotation.y = Math.PI;
+    this.group.add(nameplate);
+
+    // Halos round the lamps, for whoever is standing in front of them.
+    const haloTex = label(64, 64, (g) => {
+      const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.18, 'rgba(255,255,255,0.75)'); grd.addColorStop(0.45, 'rgba(255,255,255,0.2)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+    });
+    this.halos = [-0.87, 0.87].map((x) => {
+      const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xfff0d0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      h.position.set(x, 0.98, -1.46);
+      h.layers.set(LAYER_OUTSIDE_ONLY);
+      this.group.add(h);
+      return h;
+    });
+    const tailHalo = (x, y, z, size, color) => {
+      const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      h.position.set(x, y, z); h.scale.set(size, size, 1);
+      h.layers.set(LAYER_OUTSIDE_ONLY);
+      this.group.add(h);
+    };
+
+    // ---- Upper cab, outside ----
+    b.box(2.46, 0.1, 2.3, paint, 0, 3.06, -0.04);                     // roof skin
+    for (const x of [-0.9, -0.45, 0, 0.45, 0.9]) b.box(0.11, 0.05, 0.07, amberOn, x, 3.135, -1.12);   // roof marker lamps
+    for (const s of [-1, 1]) {
+      b.box(0.03, 1.1, 0.065, paint, s * 1.245, 2.44, -1.0775);        // pillar skins, kept out of the driver's sight
+      b.box(0.03, 0.9, 0.08, paint, s * 1.255, 2.55, 0.975);
+      b.box(0.03, 0.06, 2.1, paint, s * 1.245, 2.98, -0.05);
+    }
+    b.box(0.1, 1.1, 0.02, paint, -1.18, 2.44, -1.11); b.box(0.1, 1.1, 0.02, paint, 1.18, 2.44, -1.11);
+    b.box(2.42, 1.3, 0.04, paint, 0, 2.4, 1.05);                      // back of the cab
+    b.box(0.035, 0.31, 2.2, paint, -1.2475, 1.925, -0.05);            // passenger door, up to its window
+    // Wind deflector on the roof, up to the height of the box behind.
+    {
+      const y0 = 3.11, y1 = 3.98, z0 = -0.75, z1 = 1.08, x = 1.12;
+      const A = [-x, y0, z0], B = [x, y0, z0], C = [-x, y0, z1], D = [x, y0, z1], E = [-x, y1, z1], F = [x, y1, z1];
+      const tris = [A, E, F, A, F, B, C, D, F, C, F, E, A, C, E, B, F, D];
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(tris.length * 2), 2));
+      geo.computeVertexNormals();
+      b.add(geo, paint);
+    }
+    b.cyl(0.07, 0.07, 2.6, iron, -1.05, 2.5, 1.18);                   // exhaust stack behind the cab
+    b.cyl(0.085, 0.085, 0.9, steel, -1.05, 2.3, 1.18);
+    // Mirror arms: a bracket top and bottom and the tube the housing clamps to.
+    for (const s of [-1, 1]) {
+      b.box(0.34, 0.03, 0.03, black, s * 1.38, 2.76, -1.05); b.box(0.34, 0.03, 0.03, black, s * 1.38, 2.04, -1.05);
+      b.box(0.03, 0.75, 0.03, black, s * 1.54, 2.4, -1.05);
+    }
+    // Company name on the passenger side of the cab (the driver's door carries its own).
+    const liveryTex = label(256, 112, (g, w, h) => {
+      g.fillStyle = '#5c1f18'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#d9d2bd'; g.textAlign = 'center';
+      g.font = 'bold 44px monospace'; g.fillText('HALLOWAY', w / 2, 46);
+      g.font = 'bold 44px monospace'; g.fillText('FREIGHT', w / 2, 92);
+      g.fillRect(14, 100, w - 28, 4);
+    });
+    const liveryMat = new THREE.MeshStandardMaterial({ map: liveryTex, emissiveMap: liveryTex, emissive: 0x1c1c1c, roughness: 0.6 });
+    const left = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5), liveryMat);
+    left.position.set(-1.213, 1.5, 0.25); left.rotation.y = -Math.PI / 2;
+    this.group.add(left);
+    const right = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5), liveryMat);
+    right.position.set(0.066, 1.5, 1.2); right.rotation.y = Math.PI / 2;
+    this.door.add(right);
+    b.box(0.03, 0.04, 0.16, black, -1.225, 1.82, 0.75);               // passenger door handle
+    b.box(0.22, 0.04, 0.5, iron, -1.3, 0.55, 0.1); b.box(0.22, 0.04, 0.5, iron, -1.3, 1.1, 0.1);   // steps on the passenger side
+
+    // ---- Wheels, arches, flaps ----
+    const arch = (() => {
+      const sh = new THREE.Shape();
+      sh.absarc(0, 0, 0.74, 0, Math.PI, false); sh.absarc(0, 0, 0.58, Math.PI, 0, true);
+      return new THREE.ExtrudeGeometry(sh, { depth: 0.24, bevelEnabled: false, curveSegments: 7 }).rotateY(-Math.PI / 2);   // now spans x 0..-0.24
+    })();
+    for (const s of [-1, 1]) {
+      b.add(arch.clone(), black, s * 1.24 + 0.12, 0.5, -0.2);
+      b.cyl(0.6, 0.6, 0.02, rubber, s * 1.215, 0.5, -0.2, 'x', 14);   // the dark of the wheel well
+      b.box(0.4, 0.5, 0.03, rubber, s * 1.14, 0.36, 0.5);             // mudflaps
+      b.box(0.52, 0.6, 0.03, rubber, s * 1.0, 0.4, 10.55);
+      b.box(0.52, 0.06, 0.035, cream, s * 1.0, 0.25, 10.552);
+      b.box(0.56, 0.05, 2.5, iron, s * 1.0, 1.06, 9.2);               // rear mudguard
+      for (const z of [-0.2, 8.5, 9.9]) {
+        b.cyl(0.3, 0.3, 0.02, steel, s * 1.33, 0.5, z, 'x', 12);      // rim
+        b.cyl(0.2, 0.24, 0.05, iron, s * 1.345, 0.5, z, 'x', 10);
+        b.cyl(0.09, 0.11, 0.1, steel, s * 1.37, 0.5, z, 'x', 8);      // hub
+      }
+    }
+    arch.dispose();
+
+    // ---- Under the box ----
+    b.box(1.0, 0.3, 10.6, iron, 0, 0.92, 6.0);                        // chassis rails
+    b.cyl(0.33, 0.33, 1.5, steel, 0.9, 0.68, 3.2, 'z', 12);           // fuel tank
+    for (const z of [2.75, 3.65]) b.cyl(0.34, 0.34, 0.06, iron, 0.9, 0.68, z, 'z', 12);
+    b.cyl(0.05, 0.05, 0.06, black, 1.06, 0.98, 2.9);                  // filler cap
+    b.box(0.5, 0.5, 1.0, iron, -0.96, 0.72, 3.1);                     // battery box
+    b.box(0.02, 0.4, 0.9, black, -1.215, 0.72, 3.1);
+    b.cyl(0.14, 0.14, 0.9, iron, -0.95, 0.62, 4.4, 'z', 8);           // air tank
+    for (const s of [-1, 1]) {                                        // side guard rails
+      for (const y of [0.52, 0.82]) b.box(0.04, 0.09, 3.6, steel, s * 1.2, y, 6.2);
+      for (const z of [4.6, 6.2, 7.8]) b.box(0.05, 0.62, 0.05, iron, s * 1.17, 0.78, z);
+    }
+
+    // ---- The box: rails and corner posts ----
+    for (const s of [-1, 1]) {
+      b.box(0.03, 0.1, 10.04, steel, s * 1.255, 1.05, 6.3); b.box(0.03, 0.1, 10.04, steel, s * 1.255, 4.07, 6.3);
+      for (const z of [1.32, 11.28]) b.box(0.05, 3.0, 0.06, steel, s * 1.25, 2.6, z);
+    }
+    b.box(2.5, 0.1, 0.03, steel, 0, 4.07, 1.29); b.box(2.5, 0.1, 0.03, steel, 0, 4.07, 11.31);
+    b.box(2.5, 0.08, 0.03, steel, 0, 1.12, 11.31);
+
+    // ---- The rear ----
+    for (const s of [-1, 1]) {
+      b.box(0.62, 0.2, 0.08, black, s * 0.9, 0.76, 11.44);            // lamp cluster
+      b.box(0.24, 0.14, 0.03, red, s * 1.05, 0.76, 11.49);            // tail
+      b.box(0.14, 0.14, 0.03, amberOff, s * 0.84, 0.76, 11.49);       // indicator
+      b.box(0.12, 0.14, 0.03, whiteOff, s * 0.69, 0.76, 11.49);       // reverse
+      b.box(0.06, 0.24, 0.08, iron, s * 0.9, 0.9, 11.42);
+      b.box(0.14, 0.06, 0.03, red, s * 1.1, 4.0, 11.33);              // top markers
+      b.box(0.1, 0.1, 0.02, redDim, s * 1.15, 1.3, 11.325);           // reflectors
+      tailHalo(s * 1.05, 0.76, 11.56, 0.9, 0xff2a14);
+    }
+    b.box(0.6, 0.2, 0.03, iron, 0, 0.76, 11.46);                      // plate holder
+    const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.13), plateMat);
+    rearPlate.position.set(0, 0.76, 11.478);
+    this.group.add(rearPlate);
+    b.box(0.2, 0.03, 0.05, whiteOff, 0, 0.87, 11.49);                 // plate lamp
+    const chevTex = label(128, 8, (g, w, h) => {
+      for (let x = -h; x < w; x += 16) {
+        g.fillStyle = '#b8261a'; g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.lineTo(x + h + 8, 0); g.lineTo(x + 8, h); g.fill();
+        g.fillStyle = '#d8d2b8'; g.beginPath(); g.moveTo(x + 8, h); g.lineTo(x + h + 8, 0); g.lineTo(x + h + 16, 0); g.lineTo(x + 16, h); g.fill();
+      }
+    });
+    const chev = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.12), new THREE.MeshStandardMaterial({ map: chevTex, emissiveMap: chevTex, emissive: 0x2a2a2a, roughness: 0.6 }));
+    chev.position.set(0, 1.0, 11.553);
+    this.group.add(chev);
+
+    b.build(this.group);
   }
 
   // Things in the cab the driver can look at and use. Each gets a generous invisible hit box.
@@ -676,6 +912,10 @@ export class Lorry {
       l.target.position.y = on ? 1.2 : 0;
       l.target.position.z = on ? -70 : -40;
     }
+    // The lamps themselves, seen from outside: dipped lenses always lit, the inner pair with the mains.
+    this.lensLow?.color.setRGB(on ? 3.4 : 2.6, on ? 3.1 : 2.3, on ? 2.5 : 1.7);
+    this.lensHigh?.color.setRGB(on ? 3.6 : 0.2, on ? 3.4 : 0.18, on ? 2.9 : 0.13);
+    for (const h of this.halos || []) { const k = on ? 2.3 : 1.25; h.scale.set(k * 1.25, k, 1); h.material.opacity = on ? 1 : 0.6; }
   }
 
   // Water on the windscreen. Small drops stick where they land; bigger ones slide down
