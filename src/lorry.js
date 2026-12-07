@@ -704,7 +704,7 @@ export class Lorry {
     };
     const plastic = new THREE.MeshStandardMaterial({ color: 0x1a1b1e, roughness: 0.7 });
 
-    // Overhead CB radio with an amber display.
+    // Overhead radio with an amber display.
     const radio = new THREE.Group();
     radio.position.set(0.05, 2.9, -0.72);
     radio.rotation.x = 0.5;

@@ -72,9 +72,9 @@ The cab's switches (F, H, R, Q, C) do nothing while you're out of the cab.
 - **Fatigue** rises fast: left alone, Ray goes from awake to microsleeps in under two minutes. It causes blinks, then lane drift, then microsleeps where the screen goes black and you lose seconds of road. Coffee (three cups), the radio and an open window help; the window's cold air wears off after about a minute. Stopping helps most, but the card on the dash says *Do not stop*.
 - **Crashes** aren't a game over. The screen goes black, the clock reads 2:47, and Marge asks if you drifted off. Then you're put back on the road a few seconds earlier.
 - **June** appears once, after KM 109.55, the first time you check a mirror. She's never there when you look directly.
-- **On the way to Lim's** (about 2½ minutes at full speed): a woman in white with long black hair stands on the left verge ahead and is gone before you reach it, or the moment you blink; the clock jumps to 2:47; a woman's voice comes over the CB whether the radio is on or not; and the phone briefly says you have arrived at 41 Harrow Lane.
+- **On the way to Lim's** (about 2½ minutes at full speed): a woman in white with long black hair stands on the left verge ahead and is gone before you reach it, or the moment you blink; the clock jumps to 2:47; a woman's voice comes over the radio whether it is on or not; and the phone briefly says you have arrived at 41 Harrow Lane.
 - **The clock** sticks at 2:47 for a few seconds later in the drive.
-- **Looking around the cab:** the CB radio overhead, the wiper and light stalks, the driver's window, the thermos, the rules card and the mirrors all show a prompt when you look at them.
+- **Looking around the cab:** the radio overhead, the wiper and light stalks, the driver's window, the thermos, the rules card and the mirrors all show a prompt when you look at them.
 - **Windscreen water:** small drops stick; bigger ones slide down in fits and starts, swallowing drops in their path and leaving a trail. At speed the wind pushes them up the glass. The wipers clear what they sweep.
 - **Streetlights:** short stretches of orange sodium lamps, some flickering or dead, then darkness again.
 - **Hands:** they grip at 9 and 3, and on hard turns they let go one at a time and grip again further round.

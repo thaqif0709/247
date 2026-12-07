@@ -33,21 +33,27 @@ const foot = new OnFoot(scene);
 const audio = new Audio();
 const subs = new Subtitles($('who'), $('line'), $('hint'));
 
-// June: a figure in a yellow rain jacket that exists only in the mirrors.
-const june = (() => {
-  const g = new THREE.Group();
-  const jacket = new THREE.MeshStandardMaterial({ color: 0xe0b81c, roughness: 0.5, emissive: 0x9a7400 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.9 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.75, 4, 8), jacket); body.position.y = 1.0;
-  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), jacket); hood.position.y = 1.58;
-  const face = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), dark); face.position.set(0, 1.56, -0.08);
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.55, 0.16), dark); legs.position.y = 0.28;
-  g.add(body, hood, face, legs);
-  g.traverse((o) => o.layers.set(LAYER_MIRROR_ONLY));
-  g.visible = false;
-  scene.add(g);
-  return g;
-})();
+// June: a woman in a white dress with long black hair hanging over her face. The same figure
+// stands on the verge in the headlights, and (as June proper) only ever in the mirrors.
+function makeWoman(layer) {
+  const f = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, emissive: 0x3a3a36 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8, emissive: 0x222220 });
+  const hair = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); f.add(m); return m; };
+  add(new THREE.CylinderGeometry(0.17, 0.32, 1.25, 10), white, 0, 0.66, 0);        // long white dress to the ankles
+  add(new THREE.CylinderGeometry(0.15, 0.17, 0.32, 10), white, 0, 1.42, 0);        // shoulders and chest
+  for (const x of [-0.2, 0.2]) add(new THREE.CapsuleGeometry(0.045, 0.5, 3, 6), skin, x, 1.15, 0);   // arms hanging straight down
+  add(new THREE.SphereGeometry(0.11, 10, 8), skin, 0, 1.68, 0);                     // head
+  add(new THREE.BoxGeometry(0.26, 0.75, 0.1), hair, 0, 1.4, 0.07);                  // hair down the back to the waist
+  add(new THREE.BoxGeometry(0.2, 0.45, 0.04), hair, 0, 1.55, -0.1);                 // hair hanging over the face
+  add(new THREE.SphereGeometry(0.12, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 1.7, 0);   // crown
+  f.traverse((o) => o.layers.set(layer));
+  f.visible = false;
+  scene.add(f);
+  return f;
+}
+const june = makeWoman(LAYER_MIRROR_ONLY);
 
 // ---------- Game state ----------
 const LANE = -1.8; // keep left: the left-hand lane (Malaysia / UK)
@@ -65,7 +71,11 @@ const g = {
   get km() { return kmAt(this.s); },
   clockGlitch(sec) { this.glitchT = sec; this.dread = Math.max(this.dread, 0.6); },
   vergeFigure() { this.figureS = this.s + 95; },
-  gpsGlitch(sec) { this.gpsGlitchT = sec; this.dread = Math.max(this.dread, 0.5); },
+  gpsGlitch(sec) {
+    this.gpsGlitchT = sec; this.dread = Math.max(this.dread, 0.5);
+    if (audio.ready) for (let i = 0; i < 3; i++) audio.tone({ freq: 1400, to: 900, dur: 0.12, vol: 0.03, type: 'square', when: i * 0.18 });   // the phone's chime, bent
+    lorry.nav.timer = 0;   // redraw now
+  },
   staticBurst() { audio.ready && audio.burst({ freq: 2500, type: 'bandpass', q: 0.6, dur: 1.2, vol: 0.4 }); },
 };
 function placeOnLane(s) {
@@ -230,7 +240,7 @@ applyPalette('teal');
 // ---------- Looking at things in the cab ----------
 // Whatever is under the centre of the view shows a prompt; E or left click uses it.
 const interactables = [
-  { mesh: lorry.controls.radio, key: 'R', label: () => `CB radio: ${g.radio ? 'on' : 'off'}`, use: () => toggleRadio() },
+  { mesh: lorry.controls.radio, key: 'R', label: () => `Radio: ${g.radio ? 'on' : 'off'}`, use: () => toggleRadio() },
   { mesh: lorry.controls.wipers, key: 'F', label: () => `Wipers: ${lorry.wipersOn ? 'on' : 'off'}`, use: () => toggleWipers() },
   { mesh: lorry.controls.lights, key: 'H', label: () => `High beams: ${lorry.highBeams ? 'on' : 'off'}`, use: () => toggleBeams() },
   { mesh: lorry.controls.window, key: 'Q', label: () => (g.window ? 'Wind window up' : 'Wind window down'), use: () => toggleWindow() },
@@ -700,7 +710,7 @@ function stepFoot(dt) {
     else d.refYaw += turn * Math.min(1, dt * 0.5);
     d.quietT = Math.max(0, d.quietT - dt);
     while (d.echo.length && d.echo[0].t <= g.time) { const e = d.echo.shift(); audio.step(e.vol, 0.8, e.gravel); }
-    // By the time he reaches the cab, the CB is on. He left it off.
+    // By the time he reaches the cab, the radio is on. He left it off.
     const cab = lorry.group.localToWorld(v1.set(1.3, 0, 0.1));
     if (!d.radioOn && d.steps > 3 && Math.hypot(cab.x - foot.pos.x, cab.z - foot.pos.z) < 9) {
       d.radioOn = true;
@@ -742,8 +752,14 @@ foot.onStep = () => {
 
 // The phone's sat-nav: where the lorry is, and the night's delivery if it is still to do.
 function updateNav(dt, speed = g.speed) {
-  let dest = PLACES.find((p) => p.drop > g.dropsDone) || null;
-  if (g.gpsGlitchT > 0) { g.gpsGlitchT -= dt; dest = { name: '41 Harrow Lane', s: g.s + 4 }; }
+  const dest = PLACES.find((p) => p.drop > g.dropsDone) || null;
+  if (g.gpsGlitchT > 0) {
+    // The phone decides the lorry is somewhere else entirely, and has arrived at 41 Harrow Lane.
+    g.gpsGlitchT -= dt;
+    const s = g.s - 2600, p = roadPoint(s, 0);
+    lorry.nav.update(dt, { s, x: p.x, z: p.z, yaw: roadYaw(s) + 2.2, speed: 0, mins: 72 + g.time / 4, dest: { name: '41 Harrow Lane', s: s + 4 }, glitch: true });
+    return;
+  }
   lorry.nav.update(dt, { s: g.s, x: g.x, z: g.z, yaw: g.yaw, speed, mins: 72 + g.time / 4, dest });
 }
 
@@ -761,23 +777,7 @@ function crash() {
 
 // A woman in white with long black hair on the left verge ahead, lit by the headlights. It is gone
 // when Ray gets close, or the moment he blinks.
-const figure = (() => {
-  const f = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, emissive: 0x3a3a36 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8, emissive: 0x222220 });
-  const hair = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1 });
-  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); f.add(m); return m; };
-  add(new THREE.CylinderGeometry(0.17, 0.32, 1.25, 10), white, 0, 0.66, 0);        // long white dress to the ankles
-  add(new THREE.CylinderGeometry(0.15, 0.17, 0.32, 10), white, 0, 1.42, 0);        // shoulders and chest
-  for (const x of [-0.2, 0.2]) add(new THREE.CapsuleGeometry(0.045, 0.5, 3, 6), skin, x, 1.15, 0);   // arms hanging straight down
-  add(new THREE.SphereGeometry(0.11, 10, 8), skin, 0, 1.68, 0);                     // head
-  add(new THREE.BoxGeometry(0.26, 0.75, 0.1), hair, 0, 1.4, 0.07);                  // hair down the back to the waist
-  add(new THREE.BoxGeometry(0.2, 0.45, 0.04), hair, 0, 1.55, -0.1);                 // hair hanging over the face
-  add(new THREE.SphereGeometry(0.12, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 1.7, 0);   // crown
-  f.visible = false;
-  scene.add(f);
-  return f;
-})();
+const figure = makeWoman(0);
 function updateFigure() {
   if (!g.figureS) { figure.visible = false; return; }
   const ahead = g.figureS - g.s;
@@ -793,11 +793,13 @@ function updateFigure() {
 }
 
 // June appears in a mirror once, the first time Ray checks one after KM 109.55, then is gone.
+const JUNE_BEHIND = 12, JUNE_SIDE = 2.4;
 function updateJune(dt) {
   if (g.juneT === -1 && g.km > 109.55) {
     const lookingRight = g.look.yaw < -0.5, lookingLeft = g.look.yaw > 0.8;
     if (lookingRight || lookingLeft) {
-      const p = roadPoint(g.s - 16, lookingRight ? 5.3 : -5.3);
+      // Close behind, just off the side of the box body, so she fills the mirror Ray is checking.
+      const p = roadPoint(g.s - JUNE_BEHIND, g.lat + (lookingRight ? 1 : -1) * JUNE_SIDE);
       june.position.set(p.x, 0, p.z);
       june.rotation.y = roadYaw(g.s);
       june.visible = true;

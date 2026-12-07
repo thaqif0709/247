@@ -35,10 +35,10 @@ export const BEATS = [
     run: (g) => g.clockGlitch(4),
   },
   {
-    // The CB comes alive on its own, whether the radio is on or not.
-    id: 'cb-voice', when: (g) => g.dist > 2050,
+    // The radio comes alive on its own, whether it is switched on or not. A woman's voice, no name.
+    id: 'radio-voice', when: (g) => g.dist > 2050,
     run: (g) => g.staticBurst(),
-    say: [['CB', '...hello? ...is anyone on Route 9 tonight?'], ['CB', "...it's so cold out here."]],
+    say: [['???', '...hello? ...is anyone on Route 9 tonight?'], ['???', "...it's so cold out here."]],
     after: (g) => g.staticBurst(),
   },
   {

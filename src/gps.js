@@ -165,6 +165,20 @@ export class PhoneNav {
     if (dest) { g.fillStyle = '#ff3b2a'; g.beginPath(); g.arc(x0 + 5, MAP_H + 16, 5, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(x0 + 0.5, MAP_H + 18); g.lineTo(x0 + 9.5, MAP_H + 18); g.lineTo(x0 + 5, MAP_H + 28); g.fill(); }
     g.fillStyle = '#f2fbfc'; g.textAlign = 'left'; g.fillText(name, x0 + 18, MAP_H + 27);
 
+    // A glitch: the screen tears and flickers, as if the phone is losing its signal.
+    if (info.glitch) {
+      g.save();
+      for (let i = 0; i < 9; i++) {
+        const y = Math.random() * H, hgt = 2 + Math.random() * 10;
+        g.globalAlpha = 0.25 + Math.random() * 0.5;
+        g.fillStyle = Math.random() < 0.35 ? '#ff3b2a' : Math.random() < 0.5 ? '#eafcff' : '#000000';
+        g.fillRect(0, y, W, hgt);
+        g.drawImage(g.canvas, 0, y, W, hgt, (Math.random() - 0.5) * 30, y, W, hgt);   // tear a strip sideways
+      }
+      if (Math.random() < 0.3) { g.globalAlpha = 0.85; g.fillStyle = '#000000'; g.fillRect(0, 0, W, H); }   // the screen drops out
+      g.restore();
+    }
+
     this.text = !dest ? 'No more stops' : arrived ? `Arrived: ${dest.name}` : `${big} ${unit} to ${dest.name}`;
     this.shown = { left: dest ? left : null, eta, name, arrived: !!arrived, scale: k };
     this.tex.needsUpdate = true;
