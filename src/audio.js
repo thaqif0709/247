@@ -99,8 +99,10 @@ export class Audio {
     this.set(this.rumbleGain.gain, (0.25 + sp * 0.2) * (out < 0 ? 1 : 0.15 + 0.85 * far));
     this.set(this.roadGain.gain, sp * 0.06);
     this.set(this.gravelGain.gain, s.offRoad ? 0.35 * Math.min(1, sp * 2) : 0, 0.05);
-    this.set(this.rainGain.gain, out >= 0 ? 0.2 : s.window ? 0.16 : 0.055);
-    this.set(this.windGain.gain, out >= 0 ? 0.035 : s.window ? 0.05 + sp * 0.18 : 0);
+    // An open door lets the night in: the rain comes up as it swings (s.doorOpen, 0..1).
+    const door = s.doorOpen ?? 0, inRain = s.window ? 0.16 : 0.055;
+    this.set(this.rainGain.gain, out >= 0 ? 0.2 : inRain + (0.18 - inRain) * door, 0.07);
+    this.set(this.windGain.gain, out >= 0 ? 0.035 : Math.max(s.window ? 0.05 + sp * 0.18 : 0, 0.035 * door), 0.07);
     this.set(this.droneGain.gain, 0.02 + s.fatigue * 0.07 + s.dread * 0.1, 0.8);
     // A radio that came on by itself (s.radioStatic) is all static, no song.
     this.set(this.radioGain.gain, s.radio ? (s.radioStatic ? 0.13 : 0.09) * (out < 0 ? 1 : 1 / (1 + (out * out) / 6)) : 0, 0.05);

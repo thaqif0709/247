@@ -31,9 +31,10 @@ function ribbon(s0, s1, d0, d1, y, step = 3) {
   const a = {}, b = {};
   for (let i = 0; i <= n; i++) {
     const s = s0 + ((s1 - s0) * i) / n;
-    roadPoint(s, d0, a); roadPoint(s, d1, b);
+    const far = typeof d0 === 'function' ? d0(s) : d0;   // (the far edge may vary along the road)
+    roadPoint(s, far, a); roadPoint(s, d1, b);
     pos.push(a.x, y, a.z, b.x, y, b.z);
-    uv.push(0, s / 4, (d1 - d0) / 4, s / 4);
+    uv.push(far / 4, s / 4, d1 / 4, s / 4);
   }
   for (let i = 0; i < n; i++) { const p = i * 2; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
   const g = new THREE.BufferGeometry();
@@ -74,7 +75,12 @@ function buildLimsStore(place) {
   });
   gravel.wrapS = gravel.wrapT = THREE.RepeatWrapping;
   const { s0, s1 } = place.zone;
-  const yard = new THREE.Mesh(ribbon(s0 - 6, s1 + 6, -24, -ROAD_HALF + 0.3, -0.012), mat(0x9a958a, { map: gravel, roughness: 1 }));
+  // It opens out gradually from the edge of the road, a long way before the shop, so a lorry
+  // can leave the tarmac early, and closes again after it.
+  const ss = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const { verge } = place;
+  const depth = (s) => -ROAD_HALF - 19.5 * ss(s, verge.s0, s0 - 4) * (1 - ss(s, s1 + 2, verge.s1));
+  const yard = new THREE.Mesh(ribbon(verge.s0, verge.s1, depth, -ROAD_HALF + 0.3, -0.012, 2), mat(0x9a958a, { map: gravel, roughness: 1 }));
   place.group.add(yard);
 
   // The shophouse: rendered brick, a concrete apron, a tin roof that runs out into an awning.
@@ -207,6 +213,64 @@ function buildLimsStore(place) {
     local.add(c);
   }
 
+  // A lightbox sign on a pole at the corner of the plot: the one thing that shows from up the
+  // road, long before the headlights reach the shop.
+  const boxTex = texture(96, 48, (g, w, h) => {
+    g.fillStyle = '#efe6c8'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#8a2c22'; g.fillRect(0, 0, w, 3); g.fillRect(0, h - 3, w, 3);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 22px "Trebuchet MS", sans-serif'; g.fillText("LIM'S", w / 2, 16);
+    g.fillStyle = '#2c4a52'; g.font = 'bold 10px monospace'; g.fillText('SUNDRY STORE', w / 2, 35);
+    for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(70,60,40,0.3)'; g.fillRect(rnd() * w, 0, 1 + rnd() * 2, 6 + rnd() * 30); }   // dirt inside the box
+  });
+  const haloTex = texture(32, 32, (g) => {
+    const grd = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.28, 'rgba(255,255,255,0.8)'); grd.addColorStop(0.62, 'rgba(255,255,255,0.22)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 32, 32);
+  });
+  haloTex.magFilter = THREE.LinearFilter;
+  const POLE = { x: FRONT + 1.9, z: 8.6, h: 5.6 };
+  box(0.14, POLE.h, 0.14, wallDark, POLE.x, POLE.h / 2, POLE.z, true);
+  box(3.0, 1.5, 0.26, tin, POLE.x, POLE.h + 0.65, POLE.z);
+  const lit = new THREE.MeshBasicMaterial({ map: boxTex, color: 0xffc888, fog: false });
+  for (const side of [1, -1]) {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.4), lit);
+    face.position.set(POLE.x, POLE.h + 0.65, POLE.z + side * 0.135);
+    if (side < 0) face.rotation.y = Math.PI;
+    local.add(face);
+  }
+  const boxGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffa040, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  boxGlow.position.set(POLE.x, POLE.h + 0.65, POLE.z);
+  boxGlow.scale.set(13, 9, 1);
+  local.add(boxGlow);
+  const boxLight = new THREE.PointLight(0xffe2b0, 22, 15, 1.6);
+  boxLight.position.set(POLE.x + 0.6, POLE.h - 0.3, POLE.z - 0.5);
+  local.add(boxLight);
+  // The shop front's own light hanging in the wet air (it does not fade with the fog).
+  const haze = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0x9fc4c0, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  haze.position.set(FRONT + 1.2, 2.0, 1.5);
+  haze.scale.set(24, 10, 1);
+  local.add(haze);
+
+  // An advance sign up the road, for the headlights to find.
+  const adv = texture(96, 56, (g, w, h) => {
+    g.fillStyle = '#d8d4c0'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#1a1a1a'; g.lineWidth = 2; g.strokeRect(2, 2, w - 4, h - 4);
+    g.fillStyle = '#8a2c22'; g.textAlign = 'center';
+    g.font = 'bold 13px monospace'; g.fillText("LIM'S SUNDRY", w / 2, 17); g.fillText('STORE', w / 2, 30);
+    g.fillStyle = '#1a1a1a'; g.font = 'bold 15px monospace'; g.fillText('300 m', w / 2 + 10, 48);
+    g.beginPath(); g.moveTo(10, 43); g.lineTo(22, 36); g.lineTo(22, 50); g.fill(); g.fillRect(22, 41, 10, 4);   // arrow: on the left
+  });
+  const at = roadPoint(place.def.s - 300, -6.4);
+  const board300 = new THREE.Group();
+  board300.position.set(at.x, 0, at.z);
+  board300.rotation.y = roadYaw(place.def.s - 300);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.05), new THREE.MeshStandardMaterial({ map: adv, emissiveMap: adv, emissive: 0x3a3a3a, roughness: 0.5 }));
+  plate.position.y = 1.75;
+  board300.add(plate);
+  for (const x of [-0.7, 0.7]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.3, 0.07), wallDark); leg.position.set(x, 0.65, -0.04); board300.add(leg); }
+  place.group.add(board300);
+
   place.local.add(local);
   let buzz = 0;
   return {
@@ -225,6 +289,7 @@ function buildLimsStore(place) {
       buzz = 0.35 + on * 0.65;
       tube.intensity = 26 * on;
       glow.material.opacity = on;
+      haze.material.opacity = 0.2 + 0.3 * on;
       tubeMat.color.setHex(on > 0.5 ? 0xdff4ee : on > 0 ? 0x6a7a76 : 0x2a302e);
       chill.intensity = 3 + Math.sin(t * 50) * 0.1;
     },
@@ -247,6 +312,9 @@ for (const def of PLACES) {
   def.s = (def.km - START_KM) * KM;
   // Nothing grows on the plot, and the council never put a streetlight near it.
   addClearZone({ s0: def.s - def.half - 6, s1: def.s + def.half + 6, d0: -def.depth, d1: -ROAD_HALF, lampMargin: 150 });
+  // The soft verge either side of it: a strip where a lorry can come off the road without harm.
+  def.verge = { s0: def.s - def.half - 70, s1: def.s + def.half + 34 };
+  addClearZone({ s0: def.verge.s0 - 4, s1: def.verge.s1 + 4, d0: -15, d1: -ROAD_HALF });
 }
 
 export class Places {
@@ -266,9 +334,15 @@ export class Places {
     }
   }
 
-  // The live place whose plot contains road position (s, d), if any.
+  // The live place whose plot or soft verge contains road position (s, d), if any: ground a
+  // lorry may drive on.
   at(s, d) {
-    for (const p of this.built.values()) if (s > p.zone.s0 - 6 && s < p.zone.s1 + 6 && d < -3 && d > -p.def.depth) return p;
+    for (const p of this.built.values()) if (s > p.verge.s0 && s < p.verge.s1 && d < -3 && d > -p.def.depth) return p;
+    return null;
+  }
+  // The next live place up the road whose drop is still to do (`done` = drops made so far).
+  ahead(s, done) {
+    for (const p of this.built.values()) if (p.def.drop > done && s < p.park.s - 6 && s > p.park.s - 400) return p;
     return null;
   }
   // The nearest live place within `range` metres along the road.
@@ -285,6 +359,10 @@ export class Places {
     place.group.add(place.local);
     // Pull-in zone, in road coordinates: where the lorry (its cab) has to stop.
     place.zone = { s0: def.s - def.half + 4, s1: def.s + def.half - 2, d0: -12.4, d1: -4.7 };
+    place.verge = def.verge;
+    // Where the cab comes to rest when the lorry pulls in: just past the shop, so the trailer
+    // lies along the front of it.
+    place.park = { s: def.s + 3, d: -8 };
     Object.assign(place, def.build(place));
     this.scene.add(place.group);
     place.group.updateMatrixWorld(true);

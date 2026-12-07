@@ -117,8 +117,7 @@ export class Lorry {
     cab.add(box(0.1, 1.1, 0.1, darker, -1.18, 2.44, -1.05));    // A-pillars
     cab.add(box(0.1, 1.1, 0.1, darker, 1.18, 2.44, -1.05));
     cab.add(box(2.4, 0.08, 0.08, darker, 0, 2.97, -1.06));      // windscreen header
-    cab.add(box(0.06, 0.8, 2.1, dark, -1.2, 1.7, -0.05));       // doors (below windows)
-    cab.add(box(0.06, 0.8, 2.1, dark, 1.2, 1.7, -0.05));
+    cab.add(box(0.06, 0.8, 2.1, dark, -1.2, 1.7, -0.05));       // passenger door (below the window)
     cab.add(box(0.08, 0.95, 0.12, darker, -1.2, 2.52, 0.95));   // B-pillars
     cab.add(box(0.08, 0.95, 0.12, darker, 1.2, 2.52, 0.95));
     cab.add(box(2.4, 1.6, 0.06, darker, 0, 2.2, 1.0));          // back wall
@@ -224,7 +223,16 @@ export class Lorry {
     spill.position.set(0.55, 2.4, -0.42);
     cab.add(spill);
 
+    // Courtesy light in the roof: comes on with the driver's door.
+    this.domeLight = new THREE.PointLight(0xffb868, 0, 6.5, 1.5);
+    this.domeLight.position.set(0.35, 2.82, 0.15);
+    cab.add(this.domeLight);
+    this.domeLamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.1), new THREE.MeshBasicMaterial({ color: 0x2a2620 }));
+    this.domeLamp.position.set(0.35, 2.94, 0.15);
+    cab.add(this.domeLamp);
+
     onLayer(cab, LAYER_MAIN_ONLY);
+    this.domeLight.layers.enableAll();
     glow.layers.enableAll();
     spill.layers.enableAll();
     this.group.add(cab);
@@ -270,6 +278,44 @@ export class Lorry {
     tail.position.set(0, 1.3, 12);
     this.group.add(tail);
     this.tailLight = tail;
+  }
+
+  // The driver's door: a real door on a hinge at its front edge, so it can swing out when he
+  // climbs down. Built in the hinge's frame (x out of the cab, z back along the door).
+  buildDoor() {
+    const dark = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.9 });
+    const darker = new THREE.MeshStandardMaterial({ color: 0x131417, roughness: 0.9 });
+    const plastic = new THREE.MeshStandardMaterial({ color: 0x1a1b1e, roughness: 0.7 });
+    const paint = new THREE.MeshStandardMaterial({ color: 0x5c1f18, roughness: 0.6 });
+    const door = (this.door = new THREE.Group());
+    door.position.set(1.2, 0, -1.1);
+    const inside = new THREE.Group();
+    inside.add(box(0.06, 0.8, 2.1, dark, 0, 1.7, 1.05));              // trim panel below the window
+    inside.add(box(0.03, 0.03, 0.14, plastic, -0.04, 2.0, 1.22));     // handle
+    inside.add(box(0.035, 0.016, 0.07, plastic, -0.045, 2.108, 0.85)); // window switch
+    inside.add(box(0.05, 0.85, 0.05, darker, 0, 2.52, 0.03));         // window frame, front and top
+    inside.add(box(0.05, 0.04, 2.0, darker, 0, 2.91, 1.02));
+    inside.add(this.sideGlass);
+    door.add(onLayer(inside, LAYER_MAIN_ONLY));
+    door.add(box(0.035, 1.75, 2.1, paint, 0.045, 1.225, 1.05));       // outer skin
+    door.add(box(0.03, 0.04, 0.16, plastic, 0.075, 1.75, 1.85));      // outside handle
+    this.group.add(door);
+    // Steps up to the cab.
+    const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.7, metalness: 0.3 });
+    this.group.add(box(0.22, 0.04, 0.5, iron, 1.3, 0.55, 0.1), box(0.22, 0.04, 0.5, iron, 1.3, 1.1, 0.1));
+    this.doorOpen = 0;       // 0 shut .. 1 wide open
+    this.doorTarget = 0;
+  }
+  // Swings the door towards open (1) or shut (0); returns true on the frame it latches shut.
+  updateDoor(dt) {
+    const was = this.doorOpen;
+    const speed = this.doorTarget > was ? 1.5 : 2.6;   // pulled shut faster than it is pushed open
+    this.doorOpen = Math.max(0, Math.min(1, was + Math.sign(this.doorTarget - was) * Math.min(Math.abs(this.doorTarget - was), speed * dt)));
+    const a = this.doorOpen, e = a * a * (3 - 2 * a);
+    this.door.rotation.y = e * 1.2;
+    this.domeLight.intensity = 26 * Math.min(1, a * 4);
+    this.domeLamp.material.color.setHex(a > 0.02 ? 0xffe2b0 : 0x2a2620);
+    return was > 0 && this.doorOpen === 0;
   }
 
   buildMirrors() {
@@ -330,9 +376,10 @@ export class Lorry {
       new THREE.PlaneGeometry(1.9, 0.82),
       new THREE.MeshBasicMaterial({ color: 0x8090a0, transparent: true, opacity: 0.02, depthWrite: false }),
     );
-    this.sideGlass.position.set(1.19, 2.52, -0.05);
+    this.sideGlass.position.set(-0.01, 2.52, 1.05);
     this.sideGlass.rotation.y = -Math.PI / 2;
-    this.group.add(onLayer(this.sideGlass, LAYER_MAIN_ONLY));
+    onLayer(this.sideGlass, LAYER_MAIN_ONLY);
+    this.buildDoor();
 
     const bladeMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.8 });
     this.wipers = [0.62, -0.42].map((px) => {
@@ -401,10 +448,6 @@ export class Lorry {
       this.stalks[side] = s;
     };
     stalk(-1); stalk(1);
-    // Door handle, inside the driver's door.
-    this.group.add(onLayer(box(0.03, 0.03, 0.14, plastic, 1.16, 2.0, 0.12), LAYER_MAIN_ONLY));
-    // Window switch on top of the driver's door.
-    this.group.add(onLayer(box(0.035, 0.016, 0.07, plastic, 1.155, 2.108, -0.25), LAYER_MAIN_ONLY));
 
     this.controls = {
       radio: hit(0.42, 0.18, 0.26, 0.05, 2.9, -0.72),

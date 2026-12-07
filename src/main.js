@@ -60,7 +60,7 @@ const g = {
   history: [], histTimer: 0, done: new Set(), paused: true, started: false,
   juneT: -1, look: { yaw: 0, pitch: 0 }, drink: -1, drinkTilt: 0, drinkSipped: false,
   startS: START_S,
-  onFoot: false, dropsDone: 0, drop: null, fade: null, radioStatic: false, scanT: 0, canExit: false,
+  onFoot: false, dropsDone: 0, drop: null, fade: null, auto: null, transit: null, radioStatic: false, scanT: 0, canExit: false,
   get dist() { return this.s - this.startS; },
   get km() { return kmAt(this.s); },
   clockGlitch(sec) { this.glitchT = sec; this.dread = Math.max(this.dread, 0.6); },
@@ -108,6 +108,7 @@ addEventListener('mouseup', (e) => { if (e.button === 2) keys.Focus = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
+  if (g.transit?.cam) { g.transit.dyaw -= e.movementX * 0.0022; g.transit.dpitch = THREE.MathUtils.clamp(g.transit.dpitch - e.movementY * 0.0022, -0.8, 0.8); return; }
   if (g.onFoot) { foot.look(e.movementX, e.movementY); return; }
   g.look.yaw = THREE.MathUtils.clamp(g.look.yaw - e.movementX * 0.0022, -2.0, 2.0);
   g.look.pitch = THREE.MathUtils.clamp(g.look.pitch - e.movementY * 0.0022, -0.9, 0.6);
@@ -218,7 +219,7 @@ function updateLook() {
   const hits = raycaster.intersectObjects(interactables.map((i) => i.mesh), false);
   looking = hits.length ? interactables.find((i) => i.mesh === hits[0].object) : null;
   const el = $('prompt');
-  const awake = g.crashT <= 0 && g.micro <= 0 && !g.fade;
+  const awake = g.crashT <= 0 && g.micro <= 0 && !g.fade && !g.transit;
   if (looking && awake) {
     el.innerHTML = `<b>${looking.use ? `[${looking.key}]` : looking.key}</b> ${looking.label()}${looking.use && looking.key !== 'E' ? ' <i>or E / click</i>' : ''}`;
     el.hidden = false;
@@ -230,7 +231,7 @@ function updateLook() {
   $('dot').classList.toggle('on', !!looking);
 }
 function interact() {
-  if (g.fade) return;
+  if (g.fade || g.transit) return;
   if (g.onFoot) { footTarget?.use(); return; }
   if (looking?.use) looking.use();
   else if (g.canExit) getOut();
@@ -246,8 +247,15 @@ function step(dt) {
   g.time += dt;
   updateFade(dt);
   if (g.scanT > 0 && (g.scanT -= dt) <= 0) $('scanner').hidden = true;
+  if (lorry.updateDoor(dt)) audio.door();   // the thunk as it latches
+  if (g.transit?.cam) { stepTransit(dt); return; }
   if (g.onFoot) { stepFoot(dt); return; }
-  const control = g.micro <= 0 && g.crashT <= 0 && !g.fade;
+  if (g.transit) updateTransit(dt);
+  if (g.auto) g.micro = 0;   // (the pull-in is not the moment to nod off)
+  const awake = g.micro <= 0 && g.crashT <= 0 && !g.fade;
+  // His hands and feet are his own unless the lorry is being put on a forecourt for him, or
+  // he is half out of the door.
+  const control = awake && !g.auto && !g.transit;
 
   // Crash blackout: the world waits, then puts Ray back on the road.
   if (g.crashT > 0) {
@@ -269,10 +277,20 @@ function step(dt) {
     const want = roadYaw(g.s + 15) + (g.lat - (g.autoLane ?? LANE)) * 0.08;
     target = THREE.MathUtils.clamp((want - g.yaw) * 6 - g.steer * 0.5, -1, 1);
   }
-  if (target) g.steer = THREE.MathUtils.clamp(g.steer + target * dt * (g.drink >= 0 ? 0.55 : 1.2), -1, 1); // one hand while drinking
+  // Coming up on a drop: the lorry is pulled in for him (see autoPullIn).
+  if (!g.auto && control) {
+    const p = places.ahead(g.s, g.dropsDone);
+    if (p && p.park.s - g.s < Math.max(145, (g.speed * g.speed) / (2 * AUTO_BRAKE) + 45)) {
+      g.auto = { place: p, s0: g.s, lat0: g.lat, parked: false };
+      subs.hint(`Pulling in at ${p.def.name}\u2026`, 7);
+    }
+  }
+  const auto = g.auto && awake && !g.transit ? autoPullIn(g.auto) : null;
+  if (auto) target = auto.steer;
+  if (target) g.steer = THREE.MathUtils.clamp(g.steer + target * dt * (g.drink >= 0 ? 0.55 : auto ? 1.5 : 1.2), -1, 1); // one hand while drinking
   else g.steer -= Math.sign(g.steer) * Math.min(Math.abs(g.steer), dt * 1.8);
   // Fatigue drift: the lorry wanders when Ray is tired.
-  const drift = g.fatigue > 0.45 ? Math.sin(g.time * 0.41) * Math.sin(g.time * 0.17 + 1.3) * (g.fatigue - 0.45) * 0.55 : 0;
+  const drift = g.auto ? 0 : g.fatigue > 0.45 ? Math.sin(g.time * 0.41) * Math.sin(g.time * 0.17 + 1.3) * (g.fatigue - 0.45) * 0.55 : 0;
   const steer = THREE.MathUtils.clamp(g.steer + drift, -1, 1);
 
   // Throttle and brakes. During a microsleep the foot stays where it was.
@@ -280,7 +298,9 @@ function step(dt) {
   const brake = control && (keys.KeyS || keys.ArrowDown) ? 1 : 0;
   let accel = g.throttle * 2.0 * (1 - g.speed / 30) - brake * 6.5 - 0.22 - g.speed * 0.004;
   if (g.offRoad) accel -= 1.2;
+  if (auto) { accel = auto.accel; g.throttle = accel > 0.2 ? 0.5 : 0; }
   g.speed = Math.max(0, g.speed + accel * dt);
+  if (g.transit || (g.auto?.parked)) { g.speed = 0; g.throttle = 0; }
 
   const delta = (steer * 0.32) / (1 + g.speed / 5);
   const yawRate = (g.speed * Math.tan(delta)) / 5;
@@ -299,7 +319,7 @@ function step(dt) {
   const here = places.at(g.s, g.lat);
   const z = here?.zone;
   g.pullIn = here && g.dropsDone < here.def.drop && g.s > z.s0 && g.s < z.s1 && g.lat > z.d0 && g.lat < z.d1 ? here : null;
-  g.canExit = !!g.pullIn && g.speed < 0.5 && control && !lorry.handsBusy && g.drink < 0;
+  g.canExit = !!g.pullIn && g.speed < 0.5 && awake && !g.transit && (!g.auto || g.auto.parked) && !lorry.handsBusy && g.drink < 0;
 
   // Crashes: off the road (or into the shop front), or into another car.
   if ((here ? g.lat < -13 : Math.abs(g.lat) > 7) || traffic.collides(g.s, g.lat)) crash();
@@ -327,7 +347,7 @@ function step(dt) {
   else if (g.fatigue > 0.3 && Math.random() < (g.fatigue - 0.25) * 0.35 * dt) { g.blinkDur = 0.18 + g.fatigue * 0.6; g.blinkT = g.blinkDur; }
   // Microsleeps: seconds of road lost.
   if (g.micro > 0) { g.micro -= dt; if (g.micro <= 0) { g.look.pitch += 0.15; audio.ready && audio.tone({ freq: 160, to: 90, dur: 0.25, vol: 0.2 }); } }
-  else if (g.fatigue > 0.8 && Math.random() < (g.fatigue - 0.78) * 0.2 * dt) g.micro = 1.6 + Math.random() * 1.2;
+  else if (!g.auto && !g.transit && g.fatigue > 0.8 && Math.random() < (g.fatigue - 0.78) * 0.2 * dt) g.micro = 1.6 + Math.random() * 1.2;
 
   g.glitchT = Math.max(0, g.glitchT - dt);
   g.dread = Math.max(0, g.dread - dt * 0.05);
@@ -374,8 +394,35 @@ function runBeats() {
   }
 }
 
-// ---------- Delivery stops: out of the cab and back ----------
-// A short dip to black covers each change of viewpoint; `then` runs while it is dark.
+// ---------- Delivery stops: pulling in, out of the cab and back ----------
+// The pull-in. From a little way up the road the lorry is slowed, steered across onto the
+// forecourt and stopped in front of the shop; the player only looks. Returns what the wheel
+// and the pedals should do this frame.
+const AUTO_BRAKE = 1.8;   // m/s^2: an unhurried stop
+const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+function autoPullIn(a) {
+  const park = a.place.park, rem = park.s - g.s;
+  if (a.parked) return { steer: 0, accel: -6 };
+  // The line to follow: settle into the lane, then drift across to the parking line.
+  const line = (s) => LANE + (a.lat0 - LANE) * (1 - ease((s - a.s0) / 40))
+    + (park.d - LANE) * ease((s - Math.max(a.s0, park.s - 84)) / (park.s - 16 - Math.max(a.s0, park.s - 84)));
+  // Steer for a point on that line a little way ahead (pure pursuit), and turn the wheel
+  // towards the lock that needs at the rate hands can manage.
+  const L = THREE.MathUtils.clamp(g.speed * 1.1, 6, 22);
+  const alpha = wrap(roadYaw(g.s + L * 0.5) + Math.atan2(g.lat - line(g.s + L), L) - g.yaw);
+  const lock = Math.atan((2 * Math.sin(alpha) / L) * 5) * (1 + g.speed / 5) / 0.32;
+  const steer = THREE.MathUtils.clamp((THREE.MathUtils.clamp(lock, -1, 1) - g.steer) * 6, -1, 1);
+  // Speed: no faster than a steady stop at the mark allows, creeping the last metre.
+  let v = Math.sqrt(2 * AUTO_BRAKE * Math.max(0, rem - 0.3));
+  v = Math.min(v, Math.max(g.speed, 9));
+  if (rem > 0.35) v = Math.max(v, 0.9); else v = 0;
+  const accel = THREE.MathUtils.clamp((v - g.speed) * 2.5, -6.5, 1.4);
+  if (rem <= 0.35 && g.speed < 0.15) { a.parked = true; g.speed = 0; }
+  return { steer: rem > 0.35 ? steer : 0, accel };
+}
+
+// A short dip to black for a change of viewpoint; `then` runs while it is dark. (Kept for
+// anything that needs it; getting out and in are done with the door and a camera move.)
 function fadeThrough(then, dur = 0.7) { g.fade = { t: 0, dur, then }; }
 function updateFade(dt) {
   const f = g.fade;
@@ -385,56 +432,182 @@ function updateFade(dt) {
   if (f.t >= f.dur) g.fade = null;
 }
 
+// Getting out and in. g.transit runs it:
+//   out:  reach (hand to the handle) -> swing (door opens, he turns to it) -> climb (camera
+//         goes out of the seat, over the step and down) -> on foot
+//   in:   climb (up from wherever he stands, into the seat) -> shut (hand pulls the door to)
+// The climb uses the walker's camera, moved along a path in the lorry's own frame.
+const CLIMB = [new THREE.Vector3().copy(EYE), new THREE.Vector3(1.22, 2.4, 0.06), new THREE.Vector3(1.72, 2.02, 0.22), new THREE.Vector3(2.05, 1.65, 0.3)];
+const CLIMB_OUT = 1.8, CLIMB_IN = 1.7;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+function climbPoint(pts, t, out) {
+  // Catmull-Rom through the points.
+  const n = pts.length - 1, f = Math.min(n - 1e-6, Math.max(0, t * n)), i = Math.floor(f), u = f - i;
+  const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n, i + 2)];
+  const c = (a, b, c2, d) => 0.5 * (2 * b + (c2 - a) * u + (2 * a - 5 * b + 4 * c2 - d) * u * u + (3 * b - a - 3 * c2 + d) * u * u * u);
+  return out.set(c(p0.x, p1.x, p2.x, p3.x), c(p0.y, p1.y, p2.y, p3.y), c(p0.z, p1.z, p2.z, p3.z));
+}
+
 function getOut() {
   const place = g.pullIn;
-  if (!place || !g.canExit) return;
-  // His right hand goes to the door handle; the door opens when it gets there.
+  if (!place || !g.canExit || g.transit) return;
+  const tr = g.transit = { kind: 'out', phase: 'reach', t: 0, last: 0, place, cam: false, dyaw: 0, dpitch: 0 };
+  $('prompt').hidden = true;
+  // His right hand goes to the handle and pulls; the door swings when it gets there.
   lorry.act('door', () => {
-    audio.door();
-    fadeThrough(() => {
-      g.onFoot = true; g.speed = 0; g.throttle = 0; g.steer = 0; g.canExit = false;
-      lorry.wheelInner.rotation.z = 0;
-      lorry.setDriver(false);
-      lorry.group.rotation.z = 0;
-      lorry.group.updateMatrixWorld(true);
-      if (!g.drop || g.drop.place !== place) g.drop = { place, stage: 'out', echo: [], quietT: 0, steps: 0, refYaw: 0 };
-      // Solid things, and the edges of the plot, for the walker.
-      const inv = lorry.group.matrixWorld.clone().invert();
-      const pInv = place.local.matrixWorld.clone().invert();
-      g.drop.solids = [{ inv, fwd: lorry.group.matrixWorld.clone(), x0: -1.3, x1: 1.3, z0: -1.3, z1: 11.5 },
-        ...place.colliders.map((c) => ({ ...c, inv: pInv, fwd: place.local.matrixWorld.clone() }))];
-      g.drop.bounds = { ...place.bounds, inv: pInv, fwd: place.local.matrixWorld.clone() };
-      // He climbs down on the driver's side, facing back along the trailer.
-      const p = lorry.group.localToWorld(new THREE.Vector3(2.0, 0, 0.3));
-      foot.enter(p.x, p.z, g.yaw + Math.PI);
-      foot.camera.fov = 68; foot.camera.updateProjectionMatrix();
-      $('prompt').hidden = true; $('dot').classList.remove('on');
-      if (g.drop.stage === 'out') subs.hint('The parcel is in the back of the lorry.', 6);
-    });
+    lorry.doorTarget = 1;
+    audio.click();
+    audio.ready && audio.burst({ freq: 500, dur: 0.16, vol: 0.4 });
+    tr.phase = 'swing'; tr.t = 0;
   });
 }
 
 function getIn() {
-  audio.door();
-  fadeThrough(() => {
-    const d = g.drop;
-    g.onFoot = false;
-    foot.leave();
-    lorry.setDriver(true);
-    g.look.yaw = 0; g.look.pitch = 0;
-    g.stoppedTime = 0;
-    footTarget = null;
-    $('prompt').hidden = true;
-    if (d.stage === 'carrying') d.stage = 'out';   // the parcel goes back with him
-    if (d.stage === 'back') {
-      d.stage = 'done';
-      g.dropsDone = d.place.def.drop;
-      g.dread = Math.max(g.dread, 0.5);
-      subs.hint(`Drop ${g.dropsDone}/${DROPS_TOTAL} done. Pull out and drive on. More stops come in a later build.`, 9);
-      if (g.radioStatic) subs.say('MARGE', "Got your scan, hon. One down. ...Lot of static on your end. You leave that radio on?");
-      else subs.say('MARGE', 'Got your scan, hon. One down, eleven to go.');
-    } else subs.hint(`The parcel for ${d.place.def.name} is still in the back.`, 6);
-  });
+  if (g.transit) return;
+  // From where he stands, up over the step and into the seat.
+  const from = lorry.group.worldToLocal(foot.rig.position.clone());
+  g.transit = { kind: 'in', phase: 'climb', t: 0, last: 0, cam: true, dyaw: 0, dpitch: 0,
+    pts: [from, CLIMB[2].clone().lerp(from, 0.25), CLIMB[1], CLIMB[0]], yaw0: foot.yaw, pitch0: foot.pitch };
+  foot.left.visible = false;
+  footTarget = null;
+  $('prompt').hidden = true; $('dot').classList.remove('on');
+}
+
+// The parts of a transit that happen in the seat (the lorry's own camera).
+function updateTransit(dt) {
+  const tr = g.transit;
+  tr.t += dt;
+  if (tr.kind === 'out' && tr.phase === 'reach') {
+    if (tr.t > 2.5) g.transit = null;   // (the hand never got there)
+  } else if (tr.kind === 'out' && tr.phase === 'swing') {
+    // He turns towards the opening as it comes.
+    g.look.yaw += (-1.0 - g.look.yaw) * Math.min(1, dt * 3.5);
+    g.look.pitch += (-0.12 - g.look.pitch) * Math.min(1, dt * 3.5);
+    if (lorry.doorOpen > 0.5) {
+      // Out of the seat: the walker's camera takes over exactly where his head is.
+      tr.phase = 'climb'; tr.t = 0; tr.cam = true;
+      tr.yaw0 = g.yaw + g.look.yaw; tr.pitch0 = g.look.pitch;
+      g.steer = 0; lorry.wheelInner.rotation.z = 0;
+      lorry.group.rotation.z = 0;
+      lorry.group.updateMatrixWorld(true);
+      lorry.setDriver(false);
+      foot.rig.visible = true; foot.right.visible = false; foot.left.visible = false; foot.beam.intensity = 0;
+      foot.camera.fov = lorry.camera.fov; foot.camera.updateProjectionMatrix();
+      placeClimb(tr, 0);
+    }
+  } else if (tr.kind === 'in' && tr.phase === 'shut') {
+    // Done when the door has latched and his hand is back on the wheel.
+    if (tr.t > 2.5 && !tr.pulled) { lorry.doorTarget = 0; tr.pulled = true; }
+    if (tr.pulled && lorry.doorOpen === 0 && !lorry.handsBusy) { g.transit = null; backInCab(); }
+  }
+}
+
+// Put the walker's camera at point t (0..1) of the climb.
+const cp = new THREE.Vector3();
+function placeClimb(tr, t) {
+  const out = tr.kind === 'out';
+  const e = ease(t);
+  climbPoint(out ? CLIMB : tr.pts, e, cp);
+  // Weight coming down on the step, and again on the ground (or pushing up off them).
+  cp.y -= 0.05 * Math.sin(Math.PI * Math.min(1, Math.max(0, (e - 0.3) / 0.35))) ** 2 + 0.06 * Math.sin(Math.PI * Math.min(1, Math.max(0, (e - 0.68) / 0.32))) ** 2;
+  const roll = 0.035 * Math.sin(e * Math.PI * 2) * (out ? 1 : -1);
+  lorry.group.localToWorld(cp);
+  // Out: he turns right, through the doorway, to face back along the trailer. In: round towards the road ahead.
+  const yaw1 = out ? g.yaw - 2.75 : tr.yaw0 + wrap(g.yaw - 0.5 - tr.yaw0);   // (in: left looking at the door he is about to pull)
+  const yaw0 = out ? g.yaw + Math.min(wrap(tr.yaw0 - g.yaw), 0.6) : tr.yaw0;
+  const k = ease(out ? (t - 0.3) / 0.7 : (t - 0.25) / 0.75);
+  tr.yaw = yaw0 + (yaw1 - yaw0) * k + tr.dyaw;
+  tr.pitch = THREE.MathUtils.clamp(tr.pitch0 * (1 - k) + (out ? -0.3 * Math.sin(Math.PI * e) : 0.12 * Math.sin(Math.PI * e)) + tr.dpitch, -1.2, 1.2);
+  foot.rig.position.copy(cp);
+  foot.rig.rotation.set(tr.pitch, tr.yaw, roll);
+  // The torch comes up as his feet reach the ground (and is put away on the way back in).
+  const lamp = out ? ease((t - 0.25) / 0.3) : 1 - ease(t / 0.3);
+  foot.right.visible = lamp > 0.02;
+  foot.right.position.set(0.25, -0.24 - (1 - lamp) * 0.3, -0.46);
+  foot.beam.intensity = foot.torchOn ? 90 * lamp : 0;
+}
+
+// The climb itself, down or up.
+function stepTransit(dt) {
+  const tr = g.transit, out = tr.kind === 'out';
+  tr.t += dt;
+  const t = Math.min(1, tr.t / (out ? CLIMB_OUT : CLIMB_IN));
+  placeClimb(tr, t);
+  // Boots on the step and on the ground.
+  for (const [at, vol] of out ? [[0.42, 0.22], [0.86, 0.34]] : [[0.2, 0.25], [0.55, 0.2]]) {
+    if (t >= at && tr.last < at) audio.step(vol, 0.9, out && at > 0.8);
+  }
+  tr.last = t;
+  if (!out && t > 0.7 && lorry.doorTarget === 1) lorry.doorTarget = 0.3;   // he draws the door after him
+
+  if (t >= 1) {
+    if (out) {
+      g.transit = null;
+      landOnFoot(tr);
+    } else {
+      // In the seat. The hand goes to the door and pulls it shut.
+      tr.phase = 'shut'; tr.t = 0; tr.cam = false;
+      g.onFoot = false;
+      foot.leave();
+      foot.right.visible = true;
+      lorry.setDriver(true);
+      g.look.yaw = THREE.MathUtils.clamp(wrap(tr.yaw - g.yaw), -2, 2); g.look.pitch = THREE.MathUtils.clamp(tr.pitch, -0.9, 0.6);
+      g.stoppedTime = 0;
+      lorry.act('door', () => { lorry.doorTarget = 0; tr.pulled = true; });
+    }
+  }
+
+  worldIdle(dt, foot.rig.position);
+}
+
+function landOnFoot(tr) {
+  const place = tr.place;
+  g.onFoot = true; g.speed = 0; g.throttle = 0; g.steer = 0; g.canExit = false;
+  if (!g.drop || g.drop.place !== place) g.drop = { place, stage: 'out', echo: [], quietT: 0, steps: 0, refYaw: 0 };
+  // Solid things, and the edges of the plot, for the walker. The open door is one of them.
+  lorry.group.updateMatrixWorld(true);
+  const inv = lorry.group.matrixWorld.clone().invert();
+  const pInv = place.local.matrixWorld.clone().invert();
+  const dm = new THREE.Matrix4().compose(lorry.door.position, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 1.2), new THREE.Vector3(1, 1, 1)).premultiply(lorry.group.matrixWorld);
+  g.drop.solids = [{ inv, fwd: lorry.group.matrixWorld.clone(), x0: -1.3, x1: 1.3, z0: -1.3, z1: 11.5 },
+    { inv: dm.clone().invert(), fwd: dm, x0: -0.08, x1: 0.1, z0: 0, z1: 2.1 },
+    ...place.colliders.map((c) => ({ ...c, inv: pInv, fwd: place.local.matrixWorld.clone() }))];
+  g.drop.bounds = { ...place.bounds, inv: pInv, fwd: place.local.matrixWorld.clone() };
+  foot.enter(foot.rig.position.x, foot.rig.position.z, tr.yaw);
+  foot.pitch = tr.pitch;
+  foot.right.visible = true; foot.left.visible = foot.carrying;
+  foot.place();
+  $('dot').classList.remove('on');
+  if (g.drop.stage === 'out') subs.hint('The parcel is in the back of the lorry.', 6);
+}
+
+// Door shut, hands on the wheel.
+function backInCab() {
+  const d = g.drop;
+  if (d.stage === 'carrying') d.stage = 'out';   // the parcel goes back with him
+  if (d.stage === 'back') {
+    d.stage = 'done';
+    g.dropsDone = d.place.def.drop;
+    g.auto = null;   // the lorry is his again
+    g.dread = Math.max(g.dread, 0.5);
+    subs.hint(`Drop ${g.dropsDone}/${DROPS_TOTAL} done. Pull out and drive on. More stops come in a later build.`, 9);
+    if (g.radioStatic) subs.say('MARGE', "Got your scan, hon. One down. ...Lot of static on your end. You leave that radio on?");
+    else subs.say('MARGE', 'Got your scan, hon. One down, eleven to go.');
+  } else subs.hint(`The parcel for ${d.place.def.name} is still in the back.`, 6);
+}
+
+// The world carrying on around a lorry that is standing with its engine running.
+function worldIdle(dt, at, fx = 0, fz = -1) {
+  runBeats();
+  traffic.update(dt, g.s);
+  road.update(g.s, g.time);
+  places.update(g.s, g.time);
+  lorry.updateHands(dt);
+  const wiper = lorry.updateGlass(dt, 0, 1, 0);
+  if ((wiper === 'end' || wiper === 'top') && at.distanceTo(lorry.group.position) < 6) audio.wiperThunk();
+  rain.update(dt, at, 0, 0, fx, fz);
+  const clock = g.glitchT > 0 ? '2:47' : clockText();
+  lorry.drawDashboard(dt, { kmh: 0, clock, clockGlitch: g.glitchT > 0, km: g.km, highBeams: lorry.highBeams, wipers: lorry.wipersOn, radio: g.radio, window: g.window });
 }
 
 // Things he can use on foot: [E] works on whichever he is standing at and facing.
@@ -535,7 +708,7 @@ function clockText() {
 
 function crash() {
   g.crashT = 2.8; g.crashes++;
-  g.speed = 0; g.micro = 0;
+  g.speed = 0; g.micro = 0; g.auto = null;
   audio.crash();
 }
 
@@ -562,7 +735,8 @@ function updateJune(dt) {
 // ---------- Render ----------
 function render() {
   const u = pixel.uniforms;
-  const camera = g.onFoot ? foot.camera : lorry.camera;
+  const onFootCam = g.transit ? g.transit.cam : g.onFoot;
+  const camera = onFootCam ? foot.camera : lorry.camera;
   u.uTime.value = g.time;
   // Eyelids: blink curve, fully shut in a microsleep.
   let lid = 0;
@@ -575,7 +749,7 @@ function render() {
   let glare = 0;
   if (traffic.active) {
     traffic.lampWorld(tmp);
-    const d = tmp.distanceTo(g.onFoot ? foot.pos : lorry.group.position);
+    const d = tmp.distanceTo(onFootCam ? foot.rig.position : lorry.group.position);
     tmp.project(camera);
     if (tmp.z < 1 && Math.abs(tmp.x) < 1.2 && Math.abs(tmp.y) < 1.2) {
       glare = Math.pow(THREE.MathUtils.clamp(1 - d / 220, 0, 1), 2) * 0.9;
@@ -584,7 +758,7 @@ function render() {
   }
   if (!glare) u.uGlare.value.z = 0;
 
-  if (!g.onFoot) lorry.renderMirrors(renderer, scene);
+  if (!onFootCam) lorry.renderMirrors(renderer, scene);
   pixel.render(scene, camera);
 }
 
@@ -610,10 +784,11 @@ function frame(now) {
     });
     // On foot: how far he is from the cab, and how close to anything that hums.
     const live = places.near(g.s);
-    const ear = g.onFoot ? foot.rig.position : lorry.head.getWorldPosition(tmp);
+    const afoot = g.transit ? g.transit.cam : g.onFoot;
+    const ear = afoot ? foot.rig.position : lorry.head.getWorldPosition(tmp);
     const buzz = live ? live.buzz / (1 + live.toWorld(v1.copy(live.buzzAt)).distanceToSquared(ear) / (g.onFoot ? 14 : 3)) : 0;
-    const outside = g.onFoot ? lorry.group.localToWorld(v1.set(0.6, 1.8, 0)).distanceTo(foot.rig.position) : -1;
-    audio.update(dt, { ...g, speed: g.speed, throttle: g.throttle, offRoad: g.offRoad && !g.onFoot, muffled: g.micro > 0 || g.crashT > 0, voice: subs.speaking, dread: g.dread, outside, buzz });
+    const outside = afoot ? Math.max(0, lorry.group.localToWorld(v1.set(0.55, 2.45, 0)).distanceTo(foot.rig.position) - 0.9) : -1;
+    audio.update(dt, { ...g, speed: g.speed, throttle: g.throttle, offRoad: g.offRoad && !g.onFoot, muffled: g.micro > 0 || g.crashT > 0, voice: subs.speaking, dread: g.dread, outside, buzz, doorOpen: lorry.doorOpen });
   } else if (!g.started) {
     // Attract mode behind the title screen: the lorry rolls on by itself.
     g.time += dt;
@@ -644,4 +819,4 @@ function toDrop(n = 1, before = 260) {
   for (const b of BEATS) if (!b.id.startsWith('drop')) g.done.add(b.id);   // skip the earlier chatter
   return def;
 }
-window.__game = { g, keys, start, lorry, pixel, applyPalette, scene, THREE, traffic, placeOnLane, interact, updateLook, places, foot, audio, toDrop, PLACES, footTargets, getOut, getIn, lateralOf };
+window.__game = { g, keys, start, lorry, pixel, applyPalette, scene, THREE, traffic, placeOnLane, interact, updateLook, places, foot, audio, toDrop, PLACES, footTargets, getOut, getIn, lateralOf, roadPoint, roadYaw };
