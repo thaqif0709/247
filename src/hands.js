@@ -19,13 +19,24 @@ const FINGERS = [
   { x: -0.028, r: 0.0077, len: 0.77, th: 0.40 },
 ];
 const PHALANX = [0.046, 0.028, 0.023]; // proximal, middle, distal of the middle finger
-const OBLIQUE = 0.42;   // how far the hand is turned across the rim (radians)
-const LIFT = 0.2;       // how far the heel of the hand rises off the wheel
 const DRIFT = 0.16;     // fingers slant along the rim as they wrap
-// Thumb joints on the wheel: [angle round the rim tube before the roll, metres along the rim].
-const THUMB = [[-0.80, 0.045], [-1.68, 0.051], [-2.50, 0.054]];
-const ROLL = 0.55;      // the whole grip is rolled round the rim tube: palm on the outer edge,
-                        // fingers behind the wheel, thumb across the front face
+// Where the hand sits round whatever it holds. `roll` turns the whole grip round the tube,
+// `oblique` is how far the hand is turned across it, `lift` how far the heel of the hand
+// stands off, and `thumb` gives the thumb's joints as [angle round the tube before the roll,
+// distance from the tube's surface, metres along the tube].
+// On the wheel it is a fist round a pole: the palm lies against the outer edge of the rim,
+// the fingers go round behind it and come back over the inner edge, and the thumb crosses the
+// face towards the driver to meet them. The rim runs diagonally across the palm and the wrist
+// leaves towards the driver, in line with the forearm.
+const WHEEL_GRIP = {
+  roll: 1.62, oblique: 0.66, lift: 0.1,
+  thumb: [[-1.16, 0.0135, 0.016], [-2.00, 0.0120, 0.028], [-2.66, 0.0100, 0.040]],
+  loose: [[-1.10, 0.0150, 0.018], [-1.30, 0.0150, 0.046], [-1.50, 0.0150, 0.070]],
+};
+const CUP_GRIP = {
+  roll: 0.55, oblique: 0.42, lift: 0.2,
+  thumb: [[-0.60, 0.0135, 0.038], [-1.12, 0.0120, 0.046], [-1.66, 0.0100, 0.050]],
+};
 
 // ---- signed distance helpers -------------------------------------------------------------
 
@@ -69,6 +80,8 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 
 function sculpt(R, r, arm, pose) {
   const open = pose === 'open', cup = pose === 'cup';
+  const G = cup ? CUP_GRIP : WHEEL_GRIP;
+  const ROLL = G.roll, OBLIQUE = G.oblique, LIFT = G.lift;
   // Point at angle theta round the rim tube (0 = driver side, 90deg = outer edge, 180deg = far
   // side, negative = inner edge), `rad` from the tube centre, `s` metres along the rim.
   const around = (theta, rad, s = 0) => {
@@ -143,19 +156,21 @@ function sculpt(R, r, arm, pose) {
   });
   // Heel of the hand on the little-finger side.
   palm.push(cone(at(0.064, -0.019, -0.006), at(0.022, -0.026, -0.004), 0.0125, 0.0095));
+  if (!cup) {
+    // Closed round a pole the palm cups it: the pads at the base of the thumb and along the
+    // little-finger side fold in until the rim stops them.
+    palm.push(cone(at(0.052, 0.012, -0.012), at(0.026, 0.010, -0.008), 0.0135, 0.0105));
+    palm.push(cone(at(0.056, -0.012, -0.012), at(0.026, -0.016, -0.008), 0.0125, 0.0100));
+  }
 
-  // Thumb: metacarpal from the base of the palm, then two phalanges lying across the front
-  // face of the rim.
+  // Thumb: metacarpal from the base of the palm, then two phalanges wrapping the other way
+  // round the tube from the fingers.
   const t0 = at(0.064, 0.021, -0.007);
-  // (Round a cup the thumb wraps the other way to the fingers instead.)
-  // On the wheel it hooks across the front of the rim and tucks round the inner edge, closing
-  // the ring with the fingers; the open hand holds it straight so it can come off the rim.
-  const TH = cup ? [[-0.60, 0.038], [-1.12, 0.046], [-1.66, 0.050]]
-    : open ? [[-0.60, 0.047], [-0.95, 0.074], [-1.30, 0.097]]
-      : THUMB;
-  const t1 = around(TH[0][0], r + 0.0135, TH[0][1]);
-  const t2 = around(TH[1][0], r + 0.0120, TH[1][1]);
-  const t3 = around(TH[2][0], r + 0.0100, TH[2][1]);
+  // The open hand holds it straight so it can come off the rim.
+  const TH = open ? G.loose : G.thumb;
+  const t1 = around(TH[0][0], r + TH[0][1], TH[0][2]);
+  const t2 = around(TH[1][0], r + TH[1][1], TH[1][2]);
+  const t3 = around(TH[2][0], r + TH[2][1], TH[2][2]);
   palm.push(cone(t0, t1, 0.0150, 0.0116));
   // Web of skin between thumb and index.
   palm.push(cone(add(add(t0, t1, 0.5), t0, -0.5), add(add(knuckles[0], D, 0.022), Lt, 0.002), 0.0085, 0.0085));
@@ -406,7 +421,8 @@ function skinned(hand, basis, skin, nail) {
  * thumb round the near side. Built in the cup's own space: origin on the cup's axis at the
  * middle of the grip, +y up the cup, the palm on the -x side (left hand) and the wrist
  * towards +z.
- * @returns { group, wrist, basis } — basis maps the canonical grip frame into this space
+ * @returns { group, wrist, basis, turn } — basis maps the canonical grip frame into this space;
+ *          `turn` (applied first) lines the cup grip up with the grip on the wheel
  */
 export function buildCupHand(side, radius, skin, nail) {
   const m = side > 0 ? -1 : 1;
@@ -417,7 +433,9 @@ export function buildCupHand(side, radius, skin, nail) {
   const wrist = new THREE.Object3D();
   wrist.position.set(...hand.wrist).applyMatrix4(basis);
   group.add(wrist);
-  return { group, wrist, basis };
+  // Laid over the wheel hand, it has to be turned round the rim as far as that grip is.
+  const turn = new THREE.Matrix4().makeRotationX(CUP_GRIP.roll - WHEEL_GRIP.roll);
+  return { group, wrist, basis, turn };
 }
 
 /**

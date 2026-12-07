@@ -14,6 +14,9 @@ const REACH_UP = 0.96;      // how far a hand rides with the wheel before it reg
 const REACH_DOWN = 0.6;
 const REGRIP_TIME = 0.25;   // seconds for a hand to swing back and take a fresh grip
 const UPPER_ARM = 0.31, FOREARM = 0.29;
+const POLE = [0.75, -0.6, 0.1];   // which way the elbows point: out to the sides, a little down
+const WRIST = [-0.045, 0.046, 0.062];   // roughly where the wrist is on the wheel: up the rim, outwards, towards the driver
+const SHOULDER = [0.22, -0.29, 0.09];   // from the eye: half the shoulder width, down, back
 const UP = new THREE.Vector3(0, 1, 0);
 const CUP_REST = new THREE.Vector3(0.2, 1.957, -0.8);  // grip centre of the cup in its holder
 const CUP_LIFT = 0.008;     // the cup's middle sits this far above the middle of the grip
@@ -32,7 +35,7 @@ const ACTIONS = {
 const CONTACT = 0.45, DWELL = 0.14;   // fractions of an action: when the hand arrives, how long it stays
 const ease = (p, a, b) => { const t = Math.min(1, Math.max(0, (p - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// Two-bone arm: the elbow hangs below the line from shoulder to wrist, a little outwards.
+// Two-bone arm: the elbow sits out to the side of the line from shoulder to wrist, and a little below.
 function solveElbow(shoulder, wrist, side, out) {
   const axis = new THREE.Vector3().subVectors(wrist, shoulder);
   const dist = axis.length();
@@ -40,7 +43,7 @@ function solveElbow(shoulder, wrist, side, out) {
   const c = Math.min(dist, (UPPER_ARM + FOREARM) * 0.999);
   const along = (UPPER_ARM * UPPER_ARM - FOREARM * FOREARM + c * c) / (2 * c);
   const drop = Math.sqrt(Math.max(0, UPPER_ARM * UPPER_ARM - along * along));
-  const pole = new THREE.Vector3(side * 0.45, -1, 0.1);
+  const pole = new THREE.Vector3(side * POLE[0], POLE[1], POLE[2]);
   pole.addScaledVector(axis, -pole.dot(axis)).normalize();
   return out.copy(shoulder).addScaledVector(axis, along * dist / c).addScaledVector(pole, drop);
 }
@@ -153,12 +156,12 @@ export class Lorry {
     this.wheel.updateMatrix();
     const toWheel = this.wheel.matrix.clone().invert();
     for (const [a, side] of [[Math.PI - GRIP_RAISE, -1], [GRIP_RAISE, 1]]) {
-      const shoulder = new THREE.Vector3(EYE.x + side * 0.2, EYE.y - 0.3, 0.04);
+      const shoulder = new THREE.Vector3(EYE.x + side * SHOULDER[0], EYE.y + SHOULDER[1], SHOULDER[2]);
       // Roughly where the wrist will be, to find which way the forearm leaves the hand.
       const out = new THREE.Vector3(Math.cos(a), Math.sin(a), 0);
-      const wristGuess = out.clone().multiplyScalar(0.231)
-        .add(new THREE.Vector3(-Math.sin(a), Math.cos(a), 0).multiplyScalar(-0.034 * side));
-      wristGuess.z = 0.082;
+      const wristGuess = out.clone().multiplyScalar(0.22 + WRIST[1])
+        .add(new THREE.Vector3(-Math.sin(a), Math.cos(a), 0).multiplyScalar(WRIST[0] * side));
+      wristGuess.z = WRIST[2];
       const elbow = solveElbow(shoulder, wristGuess.clone().applyMatrix4(this.wheel.matrix), side, new THREE.Vector3());
       const armDir = elbow.applyMatrix4(toWheel).sub(wristGuess).normalize();
       const { group, wrist, grip, open, basis, reach } = buildHand(a, side, 0.22, 0.022, skin, nail, armDir);
@@ -200,7 +203,7 @@ export class Lorry {
     this.carry = carry;
     this.carryWrist = cupHand.wrist;
     // Where `carry` would have to be for the cup-grip hand to lie over the left wheel hand.
-    this.carryOnWheel = this.hands[0].basis.clone().multiply(cupHand.basis.clone().invert());
+    this.carryOnWheel = this.hands[0].basis.clone().multiply(cupHand.turn).multiply(cupHand.basis.clone().invert());
     this.drink = 0;
 
     // Thermos on the dash.
