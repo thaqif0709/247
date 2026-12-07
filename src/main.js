@@ -1,7 +1,7 @@
 // 2:47 — Night 1 driving prototype.
 import * as THREE from 'three';
 import { Road, roadPoint, roadYaw, lateralOf, kmAt, CHUNK } from './road.js';
-import { Lorry, EYE, LAYER_MIRROR_ONLY } from './lorry.js';
+import { Lorry, EYE, LAYER_MIRROR_ONLY, LAYER_MAIN_ONLY } from './lorry.js';
 import { Rain } from './rain.js';
 import { PixelPass, PALETTES } from './pixel.js';
 import { Audio } from './audio.js';
@@ -73,10 +73,12 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.repeat || !g.started) return;
   switch (e.code) {
-    case 'KeyF': lorry.wipersOn = !lorry.wipersOn; audio.click(); break;
-    case 'KeyR': g.radio = !g.radio; audio.click(); break;
-    case 'KeyH': lorry.setHighBeams(!lorry.highBeams); audio.click(); break;
-    case 'KeyQ': g.window = !g.window; lorry.sideGlass.visible = !g.window; break;
+    case 'KeyF': toggleWipers(); break;
+    case 'KeyR': toggleRadio(); break;
+    case 'KeyH': toggleBeams(); break;
+    case 'KeyQ': toggleWindow(); break;
+    case 'KeyE': if (g.reading) showCard(false); else interact(); break;
+    case 'Escape': if (g.reading) showCard(false); break;
     case 'KeyC': drinkCoffee(); break;
     case 'KeyP': cyclePalette(); break;
     case 'Backquote': $('debug').hidden = !$('debug').hidden; break;
@@ -84,7 +86,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Tab') e.preventDefault();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-addEventListener('mousedown', (e) => { if (e.button === 2) keys.Focus = true; });
+addEventListener('mousedown', (e) => {
+  if (e.button === 2) keys.Focus = true;
+  if (e.button === 0 && g.started && document.pointerLockElement === renderer.domElement) { if (g.reading) showCard(false); else interact(); }
+});
 addEventListener('mouseup', (e) => { if (e.button === 2) keys.Focus = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
@@ -106,6 +111,11 @@ renderer.domElement.addEventListener('click', () => { if (g.started) renderer.do
 document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && g.started && !g.noPause) { g.paused = true; $('pause').hidden = false; audio.suspend(); }
 });
+
+function toggleWipers() { lorry.wipersOn = !lorry.wipersOn; audio.click(); }
+function toggleRadio() { g.radio = !g.radio; lorry.setRadioLight(g.radio); audio.click(); }
+function toggleBeams() { lorry.setHighBeams(!lorry.highBeams); audio.click(); }
+function toggleWindow() { g.window = !g.window; lorry.sideGlass.visible = !g.window; audio.ready && audio.burst({ freq: 300, type: 'bandpass', q: 1, dur: 0.6, vol: 0.15, attack: 0.2 }); }
 
 function drinkCoffee() {
   if (g.cups <= 0) { subs.hint('The thermos is empty.'); return; }
@@ -129,6 +139,40 @@ function applyPalette(key) {
   root.setProperty('--mid', c[Math.floor(c.length / 2)]);
 }
 applyPalette('teal');
+
+// ---------- Looking at things in the cab ----------
+// Whatever is under the centre of the view shows a prompt; E or left click uses it.
+const interactables = [
+  { mesh: lorry.controls.radio, key: 'R', label: () => `CB radio: ${g.radio ? 'on' : 'off'}`, use: () => toggleRadio() },
+  { mesh: lorry.controls.wipers, key: 'F', label: () => `Wipers: ${lorry.wipersOn ? 'on' : 'off'}`, use: () => toggleWipers() },
+  { mesh: lorry.controls.lights, key: 'H', label: () => `High beams: ${lorry.highBeams ? 'on' : 'off'}`, use: () => toggleBeams() },
+  { mesh: lorry.controls.window, key: 'Q', label: () => (g.window ? 'Wind window up' : 'Wind window down'), use: () => toggleWindow() },
+  { mesh: lorry.controls.thermos, key: 'C', label: () => (g.cups ? `Coffee (${g.cups} left)` : 'Thermos (empty)'), use: () => drinkCoffee() },
+  { mesh: lorry.controls.card, key: 'E', label: () => 'Read the card', use: () => showCard(true) },
+  { mesh: lorry.controls.mirrorL, key: 'SPACE', label: () => 'Hold to focus on the mirror', use: null },
+  { mesh: lorry.controls.mirrorR, key: 'SPACE', label: () => 'Hold to focus on the mirror', use: null },
+];
+const raycaster = new THREE.Raycaster();
+raycaster.layers.set(LAYER_MAIN_ONLY);
+raycaster.far = 3.2;
+const centre = new THREE.Vector2(0, 0);
+let looking = null;
+function updateLook() {
+  raycaster.setFromCamera(centre, lorry.camera);
+  const hits = raycaster.intersectObjects(interactables.map((i) => i.mesh), false);
+  looking = hits.length ? interactables.find((i) => i.mesh === hits[0].object) : null;
+  const el = $('prompt');
+  if (looking && g.crashT <= 0 && g.micro <= 0) {
+    el.innerHTML = `<b>${looking.use ? `[${looking.key}]` : looking.key}</b> ${looking.label()}${looking.use && looking.key !== 'E' ? ' <i>or E / click</i>' : ''}`;
+    el.hidden = false;
+  } else el.hidden = true;
+  $('dot').classList.toggle('on', !!looking);
+}
+function interact() { if (looking?.use) looking.use(); }
+function showCard(on) {
+  $('card').hidden = !on;
+  g.reading = on;
+}
 
 // ---------- Simulation ----------
 const tmp = new THREE.Vector3();
@@ -224,13 +268,14 @@ function step(dt) {
   updateJune(dt);
 
   traffic.update(dt, g.s);
-  road.update(g.s);
+  road.update(g.s, g.time);
 
   // Place the lorry and its parts.
   lorry.group.position.set(g.x, 0, g.z);
   lorry.group.rotation.y = g.yaw;
   lorry.group.rotation.z = THREE.MathUtils.clamp(-yawRate * 0.05, -0.02, 0.02);
   lorry.wheelInner.rotation.z = g.steer * 2.4;
+  lorry.updateHands();
   const shake = (g.speed / 28) * 0.004 + (g.offRoad ? 0.025 * Math.min(1, g.speed / 10) : 0);
   lorry.head.position.set(EYE.x + (Math.random() - 0.5) * shake, EYE.y + (Math.random() - 0.5) * shake, EYE.z);
   lorry.head.rotation.set(g.look.pitch, g.look.yaw, 0);
@@ -238,6 +283,7 @@ function step(dt) {
   const fov = keys.Focus || keys.Space ? 30 : 68;
   if (Math.abs(lorry.camera.fov - fov) > 0.1) { lorry.camera.fov += (fov - lorry.camera.fov) * Math.min(1, dt * 8); lorry.camera.updateProjectionMatrix(); }
 
+  updateLook();
   const wiper = lorry.updateGlass(dt, g.speed, 1);
   if (wiper === 'end' || wiper === 'top') audio.wiperThunk();
   rain.update(dt, lorry.group.position, fx * g.speed, fz * g.speed, fx, fz);
@@ -313,7 +359,7 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
-road.update(g.s);
+road.update(g.s, g.time);
 
 let last = performance.now();
 function frame(now) {
@@ -333,7 +379,7 @@ function frame(now) {
     placeOnLane(g.s);
     lorry.group.position.set(g.x, 0, g.z);
     lorry.group.rotation.y = g.yaw;
-    road.update(g.s);
+    road.update(g.s, g.time);
     lorry.updateGlass(dt, 12, 1);
     rain.update(dt, lorry.group.position, -Math.sin(g.yaw) * 12, -Math.cos(g.yaw) * 12, -Math.sin(g.yaw), -Math.cos(g.yaw));
     lorry.drawDashboard(dt, { kmh: 43, clock: '1:12', km: g.km });
@@ -345,4 +391,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // For automated testing.
-window.__game = { g, keys, start, lorry, pixel, applyPalette, scene, THREE, traffic, placeOnLane };
+window.__game = { g, keys, start, lorry, pixel, applyPalette, scene, THREE, traffic, placeOnLane, interact, updateLook };

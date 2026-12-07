@@ -112,6 +112,39 @@ function kmSignTexture(km) {
   return t;
 }
 
+// Streetlights come in short stretches (a village, a junction), then the road goes dark again.
+const BLOCK = 900;
+const LAMP_GAP = 45;
+const stretchCache = new Map();
+export function litStretch(block) {
+  if (stretchCache.has(block)) return stretchCache.get(block);
+  const r = rng(block * 7919 + 3);
+  let st = null;
+  if (block === 0) st = { a: 150, b: 420 };              // one early, so the player sees them
+  else if (r() < 0.55) { const a = block * BLOCK + 100 + r() * 400; st = { a, b: a + 160 + r() * 220 }; }
+  stretchCache.set(block, st);
+  return st;
+}
+function lampState(s) {
+  const v = rng(Math.round(s) * 31 + 11)();
+  return v < 0.1 ? 'dead' : v < 0.2 ? 'flicker' : 'on';
+}
+
+function haloTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.25, 'rgba(255,255,255,0.35)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+const SODIUM = 0xff9a40;
+const LIGHT_POOL = 4;
+
 export class Road {
   constructor(scene) {
     this.scene = scene;
@@ -135,15 +168,57 @@ export class Road {
       reflector: new THREE.BoxGeometry(0.12, 0.18, 0.12).translate(0, 0.95, 0),
       signPost: new THREE.BoxGeometry(0.08, 1.4, 0.08).translate(0, 0.7, 0),
       signPlate: new THREE.PlaneGeometry(0.5, 1.0),
+      lampPole: new THREE.CylinderGeometry(0.09, 0.12, 8, 6).translate(0, 4, 0),
+      lampArm: new THREE.BoxGeometry(2.6, 0.08, 0.08).translate(1.3, 7.9, 0),
+      lampHead: new THREE.BoxGeometry(0.7, 0.14, 0.3).translate(2.5, 7.78, 0),
     };
+    this.mat.lampOn = new THREE.MeshBasicMaterial({ color: SODIUM });
+    this.mat.lampFlicker = new THREE.MeshBasicMaterial({ color: SODIUM });
+    this.mat.lampDead = new THREE.MeshStandardMaterial({ color: 0x2a2620, roughness: 0.6 });
+    const halo = haloTexture();
+    this.mat.halo = new THREE.SpriteMaterial({ map: halo, color: SODIUM, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.mat.haloFlicker = this.mat.halo.clone();
+
+    // A fixed pool of real lights moves to whichever lamps are nearest, so the light count never changes.
+    this.lights = [];
+    for (let i = 0; i < LIGHT_POOL; i++) {
+      const l = new THREE.SpotLight(SODIUM, 0, 0, 0.95, 0.7, 1.5);
+      scene.add(l, l.target);
+      this.lights.push(l);
+    }
+    this.flicker = 1;
   }
 
-  update(s) {
+  // Every lamp position in the chunks that exist right now.
+  *lamps() { for (const g of this.chunks.values()) yield* g.userData.lamps; }
+
+  updateLights(s, t) {
+    // Flickering lamps buzz on and off in bursts.
+    const f = Math.sin(t * 23) * Math.sin(t * 3.7) > -0.2 && Math.sin(t * 0.9) > -0.6 ? 1 : 0.08;
+    this.flicker = f;
+    this.mat.lampFlicker.color.setHex(f > 0.5 ? SODIUM : 0x3a2a18);
+    this.mat.haloFlicker.opacity = f;
+    const near = [...this.lamps()]
+      .filter((l) => l.state !== 'dead' && l.s > s - 25 && l.s < s + 140)
+      .sort((a, b) => Math.abs(a.s - s - 20) - Math.abs(b.s - s - 20))
+      .slice(0, LIGHT_POOL);
+    this.lights.forEach((light, i) => {
+      const l = near[i];
+      if (!l) { light.intensity = 0; return; }
+      light.position.set(l.hx, 7.7, l.hz);
+      light.target.position.set(l.hx, 0, l.hz);
+      light.target.updateMatrixWorld();
+      light.intensity = 1500 * (l.state === 'flicker' ? f : 1);
+    });
+  }
+
+  update(s, t = 0) {
     const k0 = Math.floor(s / CHUNK) - 2, k1 = Math.floor(s / CHUNK) + 8;
     for (let k = k0; k <= k1; k++) if (!this.chunks.has(k)) this.chunks.set(k, this.buildChunk(k));
     for (const [k, group] of this.chunks) {
       if (k < k0 || k > k1) { this.disposeChunk(group); this.chunks.delete(k); }
     }
+    this.updateLights(s, t);
   }
 
   buildChunk(k) {
@@ -220,6 +295,32 @@ export class Road {
       sign.add(plate);
       group.userData.materials = (group.userData.materials || []).concat(plateMat);
       group.add(sign);
+    }
+
+    // Streetlights on the left verge, arms reaching over the lane.
+    group.userData.lamps = [];
+    for (let ls = Math.ceil(s0 / LAMP_GAP) * LAMP_GAP; ls < s1; ls += LAMP_GAP) {
+      const st = litStretch(Math.floor(ls / BLOCK));
+      if (!st || ls < st.a || ls > st.b) continue;
+      const state = lampState(ls);
+      roadPoint(ls, -6.6, p);
+      const yaw = roadYaw(ls);
+      const lamp = new THREE.Group();
+      lamp.position.set(p.x, 0, p.z);
+      lamp.rotation.y = yaw;
+      lamp.add(new THREE.Mesh(this.geo.lampPole, this.mat.post));
+      lamp.add(new THREE.Mesh(this.geo.lampArm, this.mat.post));
+      const headMat = state === 'on' ? this.mat.lampOn : state === 'flicker' ? this.mat.lampFlicker : this.mat.lampDead;
+      lamp.add(new THREE.Mesh(this.geo.lampHead, headMat));
+      if (state !== 'dead') {
+        const halo = new THREE.Sprite(state === 'on' ? this.mat.halo : this.mat.haloFlicker);
+        halo.position.set(2.5, 7.65, 0);
+        halo.scale.set(7, 7, 1);
+        lamp.add(halo);
+      }
+      group.add(lamp);
+      const h = roadPoint(ls, -6.6 + 2.5, {});
+      group.userData.lamps.push({ s: ls, hx: h.x, hz: h.z, state });
     }
 
     group.userData.own = own;

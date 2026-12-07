@@ -51,6 +51,7 @@ export class Lorry {
     this.buildDashboard();
     this.buildRulesCard();
     this.buildLights();
+    this.buildControls();
 
     this.wiperAngle = WIPER_REST;
     this.wiperPhase = 0;
@@ -96,14 +97,42 @@ export class Lorry {
     this.wheelInner = wheelInner;
     cab.add(this.wheel);
 
+    // Ray's hands at ten and two. They ride on the wheel; the sleeves run back to his shoulders.
+    const skin = new THREE.MeshStandardMaterial({ color: 0x7a685e, roughness: 0.85 });
+    const skinDark = new THREE.MeshStandardMaterial({ color: 0x4e4038, roughness: 0.9 });
+    const sleeve = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.95 });
+    const cuff = new THREE.MeshStandardMaterial({ color: 0x1e252e, roughness: 0.95 });
+    this.hands = [];
+    for (const [a, side] of [[2.45, -1], [0.69, 1]]) {
+      const hand = new THREE.Group();
+      hand.position.set(Math.cos(a) * 0.22, Math.sin(a) * 0.22, 0);
+      hand.rotation.z = a - Math.PI / 2;
+      hand.scale.setScalar(1.2);
+      hand.add(box(0.085, 0.06, 0.05, skin, 0, -0.012, 0.035));            // back of the hand
+      for (let f = 0; f < 4; f++) {                                         // knuckles over the rim
+        hand.add(box(0.019, 0.03, 0.045, f % 2 ? skin : skinDark, -0.03 + f * 0.02, 0.026, 0.008));
+      }
+      hand.add(box(0.084, 0.025, 0.03, skinDark, 0, 0.005, -0.03));       // fingers wrapping under
+      hand.add(box(0.028, 0.045, 0.03, skin, -side * 0.05, 0.0, 0.05));   // thumb
+      const wrist = new THREE.Object3D();
+      wrist.position.set(0, -0.045, 0.045);
+      hand.add(wrist);
+      wheelInner.add(hand);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.045, 1, 8).translate(0, 0.5, 0), sleeve);
+      const armCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.05, 8).translate(0, 0.025, 0), cuff);
+      cab.add(arm, armCuff);
+      this.hands.push({ wrist, arm, cuff: armCuff, shoulder: new THREE.Vector3(EYE.x + side * 0.3, EYE.y - 0.75, 0.25) });
+    }
+
     // Thermos on the dash.
     const thermos = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 10),
       new THREE.MeshStandardMaterial({ color: 0x4a2a1f, roughness: 0.5 }));
     thermos.position.set(-0.25, 2.04, -0.75);
     cab.add(thermos);
+    this.thermos = thermos;
 
     // Faint amber glow from the instruments so the cab isn't pure black.
-    const glow = new THREE.PointLight(0xffa040, 0.3, 1.6, 2);
+    const glow = new THREE.PointLight(0xffc890, 0.12, 1.4, 2);
     glow.position.set(0.55, 1.98, -0.5);
     cab.add(glow);
 
@@ -189,7 +218,7 @@ export class Lorry {
 
   buildWipersAndGlass() {
     // Rain on the windscreen is painted into a canvas; the wipers erase it.
-    const W = 512, H = Math.round(512 * WS_H / WS_W);
+    const W = 176, H = Math.round(176 * WS_H / WS_W);
     const { canvas, ctx, tex } = canvasTexture(W, H);
     tex.magFilter = THREE.NearestFilter;
     this.glass = { canvas, ctx, tex, W, H };
@@ -245,7 +274,68 @@ export class Lorry {
     card.position.set(0.0, 1.925, -0.68);
     card.rotation.set(-1.25, 0, -0.12);
     this.group.add(onLayer(card, LAYER_MAIN_ONLY));
+    this.card = card;
   }
+
+  // Things in the cab the driver can look at and use. Each gets a generous invisible hit box.
+  buildControls() {
+    const hit = (w, h, d, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      m.position.set(x, y, z);
+      this.group.add(onLayer(m, LAYER_MAIN_ONLY));
+      return m;
+    };
+    const plastic = new THREE.MeshStandardMaterial({ color: 0x1a1b1e, roughness: 0.7 });
+
+    // Overhead CB radio with an amber display.
+    const radio = new THREE.Group();
+    radio.position.set(0.05, 2.9, -0.72);
+    radio.rotation.x = 0.5;
+    radio.add(box(0.34, 0.09, 0.18, plastic, 0, 0, 0));
+    this.radioDisplayMat = new THREE.MeshBasicMaterial({ color: 0x4a2408 });
+    radio.add(box(0.14, 0.03, 0.005, this.radioDisplayMat, -0.06, 0.005, 0.092));
+    for (let i = 0; i < 2; i++) radio.add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 8).rotateX(Math.PI / 2), plastic).translateX(0.06 + i * 0.06).translateZ(0.095));
+    this.group.add(onLayer(radio, LAYER_MAIN_ONLY));
+
+    // Stalks on the steering column: lights on the right, wipers on the left (right-hand drive).
+    const stalk = (side) => {
+      const s = box(0.2, 0.022, 0.022, plastic, 0.55 + side * 0.2, 1.84, -0.4);
+      s.rotation.z = side * -0.15;
+      this.group.add(onLayer(s, LAYER_MAIN_ONLY));
+    };
+    stalk(-1); stalk(1);
+
+    this.controls = {
+      radio: hit(0.42, 0.18, 0.26, 0.05, 2.9, -0.72),
+      wipers: hit(0.16, 0.12, 0.14, 0.33, 1.84, -0.4),
+      lights: hit(0.16, 0.12, 0.14, 0.77, 1.84, -0.4),
+      window: hit(0.05, 0.8, 1.2, 1.2, 2.5, 0.2),
+      thermos: hit(0.14, 0.3, 0.14, -0.25, 2.04, -0.75),
+      card: hit(0.24, 0.08, 0.2, 0.0, 1.93, -0.68),
+      mirrorL: hit(0.5, 0.75, 0.2, -1.5, 2.4, -0.95),
+      mirrorR: hit(0.5, 0.75, 0.2, 1.5, 2.4, -0.95),
+    };
+  }
+
+  // Point each sleeve from the shoulder to its hand on the wheel.
+  updateHands() {
+    const w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
+    this.group.updateMatrixWorld();
+    for (const h of this.hands) {
+      h.wrist.getWorldPosition(w);
+      this.group.worldToLocal(w);
+      dir.subVectors(h.shoulder, w);
+      const len = dir.length();
+      dir.normalize();
+      h.arm.position.copy(w);
+      h.arm.quaternion.setFromUnitVectors(up, dir);
+      h.arm.scale.set(1, len, 1);
+      h.cuff.position.copy(w);
+      h.cuff.quaternion.copy(h.arm.quaternion);
+    }
+  }
+
+  setRadioLight(on) { this.radioDisplayMat.color.setHex(on ? 0xffa040 : 0x4a2408); }
 
   buildLights() {
     this.headlights = [-0.85, 0.85].map((x) => {
@@ -267,20 +357,52 @@ export class Lorry {
     }
   }
 
-  // Wipers and rain on the glass. Returns 'end' at the end of each sweep for the thunk sound.
+  // Water on the windscreen. Small drops stick where they land; bigger ones slide down
+  // in fits and starts, swallowing the small drops in their path and leaving a trail.
+  // At speed the wind pushes them up the glass instead. The wipers clear what they sweep.
+  // Returns 'top' or 'end' when a wiper reaches the end of its sweep (for the thunk sound).
   updateGlass(dt, speed, rainRate) {
     const { ctx, W, H, tex } = this.glass;
+    const drops = (this.drops ??= []);
+    const MAX = 420;
     let event = null;
-    // New drops: more when moving fast.
-    const drops = rainRate * (8 + speed * 1.6) * dt;
-    for (let i = 0; i < drops; i++) {
-      const x = Math.random() * W, y = Math.random() * H;
-      const r = 0.5 + Math.random() * 1.6;
-      ctx.fillStyle = `rgba(160,180,195,${0.06 + Math.random() * 0.12})`;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      if (r > 1.6) { ctx.fillStyle = 'rgba(230,240,255,0.25)'; ctx.fillRect(x - r * 0.4, y - r * 0.5, 1, 1); }
+
+    // New drops land: more when driving fast into the rain.
+    this.dropAcc = (this.dropAcc ?? 0) + rainRate * (6 + speed * 1.1) * dt;
+    while (this.dropAcc >= 1) {
+      this.dropAcc--;
+      if (drops.length >= MAX) drops.splice(0, 1);
+      const r = Math.random() < 0.14 ? 1.1 + Math.random() * 0.7 : 0.45 + Math.random() * 0.45;
+      drops.push({ x: Math.random() * W, y: Math.random() * H, r, vx: 0, vy: 0, go: 0, trail: 0 });
     }
 
+    // Sliding drops.
+    const wind = speed * 0.55;                   // px/s pushing up the glass at speed
+    for (const d of drops) {
+      if (d.r < 1.05) continue;                  // small drops stay put
+      d.go -= dt;
+      if (d.go <= 0) d.go = Math.random() < 0.35 ? -(0.1 + Math.random() * 0.6) : 0.2 + Math.random() * 0.8; // stick (negative) or slide
+      if (d.go < 0) continue;
+      const gravity = 3 + d.r * 3;
+      d.vy = gravity - wind * (0.55 + d.r * 0.2);
+      d.vx = (Math.random() - 0.5) * 2.5 + (d.x - W / 2) / W * wind * 0.5;
+      const ox = d.x, oy = d.y;
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      d.trail += Math.hypot(d.x - ox, d.y - oy);
+      if (d.trail > 1.4) {                       // leave a little water behind
+        d.trail = 0;
+        if (Math.random() < 0.45 && drops.length < MAX) { drops.push({ x: ox, y: oy, r: 0.4 + Math.random() * 0.25, vx: 0, vy: 0, go: 0, trail: 0 }); d.r = Math.max(1.05, d.r - 0.015); }
+      }
+      // Swallow small drops in the path.
+      for (const e of drops) {
+        if (e === d || e.dead || e.r >= d.r) continue;
+        const dx = e.x - d.x, dy = e.y - d.y;
+        if (dx * dx + dy * dy < (d.r + e.r) * (d.r + e.r)) { e.dead = true; d.r = Math.min(2.6, Math.sqrt(d.r * d.r + e.r * e.r * 0.6)); }
+      }
+      if (d.y > H + 4 || d.y < -4 || d.x < -4 || d.x > W + 4) d.dead = true;
+    }
+
+    // Wipers.
     const prev = this.wiperAngle;
     if (this.wipersOn || this.wiperPhase > 0) {
       const before = this.wiperPhase;
@@ -294,23 +416,35 @@ export class Lorry {
     }
     const cur = this.wiperAngle;
     if (cur !== prev) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillStyle = '#000';
       const L = (WIPER_LEN / WS_W) * W * 1.02, Ly = (WIPER_LEN / WS_H) * H * 1.02;
+      const a0 = Math.min(prev, cur) - 0.04, a1 = Math.max(prev, cur) + 0.04;
       for (const w of this.wipers) {
-        ctx.beginPath();
-        ctx.moveTo(w.cx, w.cy);
-        const a0 = Math.min(prev, cur) - 0.03, a1 = Math.max(prev, cur) + 0.03;
-        for (let i = 0; i <= 6; i++) {
-          const a = a0 + ((a1 - a0) * i) / 6;
-          ctx.lineTo(w.cx - Math.cos(a) * L, w.cy - Math.sin(a) * Ly); // mirrored: blades park on the left
+        for (const d of drops) {
+          // Blades are mirrored: they park on the left, so angle is measured from -x.
+          const dx = (w.cx - d.x) / L, dy = (w.cy - d.y) / Ly;
+          if (dx * dx + dy * dy > 1) continue;
+          const a = Math.atan2(dy, dx);
+          if (a >= a0 && a <= a1) d.dead = true;
         }
-        ctx.closePath(); ctx.fill();
       }
-      ctx.restore();
     }
     for (const w of this.wipers) w.pivot.rotation.z = -this.wiperAngle;
+    if (drops.some((d) => d.dead)) this.drops = drops.filter((d) => !d.dead);
+
+    // Draw.
+    ctx.clearRect(0, 0, W, H);
+    for (const d of this.drops) {
+      const big = d.r >= 1.05;
+      const stretch = big ? 1.3 : 1;
+      ctx.fillStyle = big ? 'rgba(150,172,188,0.32)' : 'rgba(150,172,188,0.22)';
+      ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r, d.r * stretch, 0, 0, Math.PI * 2); ctx.fill();
+      if (big) {
+        ctx.fillStyle = 'rgba(8,12,16,0.45)';      // dark lower rim
+        ctx.fillRect(Math.round(d.x - d.r * 0.5), Math.round(d.y + d.r * stretch * 0.55), Math.max(1, Math.round(d.r)), 1);
+        ctx.fillStyle = 'rgba(235,245,255,0.7)';   // highlight
+        ctx.fillRect(Math.round(d.x - d.r * 0.4), Math.round(d.y - d.r * 0.6), 1, 1);
+      }
+    }
     tex.needsUpdate = true;
     return event;
   }

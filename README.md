@@ -26,6 +26,7 @@ To share it online, turn on GitHub Pages for this repo (Settings → Pages → d
 | A / D | Steer (hold gently; the wheel self-centres) |
 | Mouse | Look around and check the mirrors |
 | Right mouse / Space | Focus (zoom in) |
+| E / Left click | Use whatever you're looking at (a prompt shows its key) |
 | F | Wipers |
 | H | High beams |
 | R | Radio |
@@ -46,6 +47,7 @@ To share it online, turn on GitHub Pages for this repo (Settings → Pages → d
 | `src/traffic.js` | Rare oncoming cars |
 | `src/audio.js` | All sound generated with Web Audio: engine, rain, wipers, radio, Marge's voice (placeholder), drone, knocks |
 | `src/story.js` | Night 1 script beats and subtitles |
+| `fonts/` | Press Start 2P and VT323 pixel fonts (SIL Open Font License) |
 
 ### Mechanics in the prototype
 
@@ -53,4 +55,7 @@ To share it online, turn on GitHub Pages for this repo (Settings → Pages → d
 - **Crashes** aren't a game over. The screen goes black, the clock reads 2:47, and Marge asks if you drifted off. Then you're put back on the road a few seconds earlier.
 - **June** appears once, after KM 110.1, the first time you check a mirror. She's never there when you look directly.
 - **The clock** sticks at 2:47 for a few seconds later in the drive.
+- **Looking around the cab:** the CB radio overhead, the wiper and light stalks, the driver's window, the thermos, the rules card and the mirrors all show a prompt when you look at them.
+- **Windscreen water:** small drops stick; bigger ones slide down in fits and starts, swallowing drops in their path and leaving a trail. At speed the wind pushes them up the glass. The wipers clear what they sweep.
+- **Streetlights:** short stretches of orange sodium lamps, some flickering or dead, then darkness again.
 - **Lanes and units:** the lorry keeps left, Malaysia/UK style, and distances are in kilometres.
