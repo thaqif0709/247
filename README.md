@@ -47,6 +47,7 @@ To share it online, turn on GitHub Pages for this repo (Settings → Pages → d
 | `src/traffic.js` | Rare oncoming cars |
 | `src/audio.js` | All sound generated with Web Audio: engine, rain, wipers, radio, Marge's voice (placeholder), drone, knocks |
 | `src/story.js` | Night 1 script beats and subtitles |
+| `src/hands.js` | Ray's hands: palm, jointed fingers and thumb gripping the wheel |
 | `fonts/` | Press Start 2P and VT323 pixel fonts (SIL Open Font License) |
 
 ### Mechanics in the prototype

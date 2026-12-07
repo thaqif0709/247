@@ -1,6 +1,7 @@
 // The lorry: cab interior, side mirrors, wipers, rain on the windscreen, dashboard and headlights.
 // Lorry space: x right, y up, -z forward. Origin is on the ground under the cab.
 import * as THREE from 'three';
+import { buildHand } from './hands.js';
 
 export const LAYER_MAIN_ONLY = 1;   // cab interior: seen by the driver, not in mirrors
 export const LAYER_MIRROR_ONLY = 2; // things that exist only in the mirrors
@@ -98,28 +99,16 @@ export class Lorry {
     cab.add(this.wheel);
 
     // Ray's hands at ten and two. They ride on the wheel; the sleeves run back to his shoulders.
-    const skin = new THREE.MeshStandardMaterial({ color: 0x7a685e, roughness: 0.85 });
-    const skinDark = new THREE.MeshStandardMaterial({ color: 0x4e4038, roughness: 0.9 });
+    const skin = new THREE.MeshStandardMaterial({ color: 0x8a6f60, roughness: 0.75 });
+    const nail = new THREE.MeshStandardMaterial({ color: 0xa08a80, roughness: 0.4 });
     const sleeve = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.95 });
     const cuff = new THREE.MeshStandardMaterial({ color: 0x1e252e, roughness: 0.95 });
     this.hands = [];
     for (const [a, side] of [[2.45, -1], [0.69, 1]]) {
-      const hand = new THREE.Group();
-      hand.position.set(Math.cos(a) * 0.22, Math.sin(a) * 0.22, 0);
-      hand.rotation.z = a - Math.PI / 2;
-      hand.scale.setScalar(1.2);
-      hand.add(box(0.085, 0.06, 0.05, skin, 0, -0.012, 0.035));            // back of the hand
-      for (let f = 0; f < 4; f++) {                                         // knuckles over the rim
-        hand.add(box(0.019, 0.03, 0.045, f % 2 ? skin : skinDark, -0.03 + f * 0.02, 0.026, 0.008));
-      }
-      hand.add(box(0.084, 0.025, 0.03, skinDark, 0, 0.005, -0.03));       // fingers wrapping under
-      hand.add(box(0.028, 0.045, 0.03, skin, -side * 0.05, 0.0, 0.05));   // thumb
-      const wrist = new THREE.Object3D();
-      wrist.position.set(0, -0.045, 0.045);
-      hand.add(wrist);
-      wheelInner.add(hand);
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.045, 1, 8).translate(0, 0.5, 0), sleeve);
-      const armCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.05, 8).translate(0, 0.025, 0), cuff);
+      const { group, wrist } = buildHand(a, side, 0.22, 0.022, skin, nail);
+      wheelInner.add(group);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.04, 1, 10).translate(0, 0.5, 0), sleeve);
+      const armCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.044, 0.045, 10).translate(0, 0.03, 0), cuff);
       cab.add(arm, armCuff);
       this.hands.push({ wrist, arm, cuff: armCuff, shoulder: new THREE.Vector3(EYE.x + side * 0.3, EYE.y - 0.75, 0.25) });
     }
