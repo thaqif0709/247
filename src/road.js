@@ -1,6 +1,7 @@
 // Route 9: an endless road built from chunks that are recycled as the lorry drives.
 // Distance along the road is `s` (metres). The lorry drives toward -Z, so s ≈ -z.
 import * as THREE from 'three';
+import { Scenery } from './scenery.js';
 
 export const LANE_W = 3.6;          // one lane
 export const ROAD_HALF = 4.5;       // lane + shoulder
@@ -160,6 +161,8 @@ function haloTexture() {
 
 const SODIUM = 0xff9a40;
 const LIGHT_POOL = 4;
+const SEE = 105;         // metres: beyond this the fog hides everything that is not a light
+const SEE_BEHIND = 70;   // and this far back is all the mirrors can make out
 
 export class Road {
   constructor(scene) {
@@ -172,14 +175,10 @@ export class Road {
       ground: new THREE.MeshStandardMaterial({ color: 0x1a2414, roughness: 1 }),
       white: new THREE.MeshStandardMaterial({ color: 0xd8d8d0, roughness: 0.5 }),
       centre: new THREE.MeshStandardMaterial({ color: 0xd8d8d0, roughness: 0.5 }),
-      leaves: new THREE.MeshStandardMaterial({ color: 0x14241a, roughness: 1, flatShading: true }),
-      trunk: new THREE.MeshStandardMaterial({ color: 0x1c140e, roughness: 1 }),
       post: new THREE.MeshStandardMaterial({ color: 0xbdbdb4, roughness: 0.7 }),
       reflector: new THREE.MeshStandardMaterial({ color: 0xffb040, emissive: 0x3a1c00, roughness: 0.2 }),
     };
     this.geo = {
-      cone: new THREE.ConeGeometry(1.7, 7, 6).translate(0, 5.5, 0),
-      trunk: new THREE.CylinderGeometry(0.18, 0.25, 2.2, 5).translate(0, 1.1, 0),
       post: new THREE.BoxGeometry(0.1, 1.1, 0.1).translate(0, 0.55, 0),
       reflector: new THREE.BoxGeometry(0.12, 0.18, 0.12).translate(0, 0.95, 0),
       signPost: new THREE.BoxGeometry(0.08, 1.4, 0.08).translate(0, 0.7, 0),
@@ -203,6 +202,9 @@ export class Road {
       this.lights.push(l);
     }
     this.flicker = 1;
+    // Trees, undergrowth, grass and roadside clutter (see scenery.js).
+    this.scenery = new Scenery({ roadPoint, roadYaw, inClearZone, CHUNK,
+      lampAt: (s) => { const st = litStretch(Math.floor(s / BLOCK)); return !!st && s > st.a - 8 && s < st.b + 8 && Math.abs(s - Math.round(s / LAMP_GAP) * LAMP_GAP) < 8; } });
   }
 
   // Every lamp position in the chunks that exist right now.
@@ -232,8 +234,12 @@ export class Road {
     const k0 = Math.floor(s / CHUNK) - 2, k1 = Math.floor(s / CHUNK) + 8;
     for (let k = k0; k <= k1; k++) if (!this.chunks.has(k)) this.chunks.set(k, this.buildChunk(k));
     for (const [k, group] of this.chunks) {
-      if (k < k0 || k > k1) { this.disposeChunk(group); this.chunks.delete(k); }
+      if (k < k0 || k > k1) { this.disposeChunk(group); this.chunks.delete(k); continue; }
+      // The fog has swallowed everything by about 100 m, so the greenery of chunks further
+      // off than that (ahead, or behind in the mirrors) is not drawn at all.
+      for (const half of group.userData.scenery.children) half.visible = half.userData.s1 > s - SEE_BEHIND && half.userData.s0 < s + SEE;
     }
+    this.scenery.setTime(t);
     this.updateLights(s, t);
   }
 
@@ -265,23 +271,12 @@ export class Road {
     const p = {};
     const dummy = new THREE.Object3D();
 
-    // Trees on both sides.
-    const treeCount = 56;
-    const cones = new THREE.InstancedMesh(this.geo.cone, this.mat.leaves, treeCount);
-    const trunks = new THREE.InstancedMesh(this.geo.trunk, this.mat.trunk, treeCount);
-    for (let i = 0; i < treeCount; i++) {
-      const side = i % 2 ? 1 : -1;
-      const d = side * (9 + Math.pow(r(), 1.5) * 50);
-      const ts = s0 + r() * CHUNK;
-      roadPoint(ts, d, p);
-      const sc = inClearZone(ts, d, 2) ? 0 : 0.7 + r() * 0.9;   // (still drawn from r(), so the rest of the wood is unchanged)
-      dummy.position.set(p.x, 0, p.z);
-      dummy.rotation.set(0, r() * 6, 0);
-      dummy.scale.set(sc, sc * (0.8 + r() * 0.5), sc);
-      dummy.updateMatrix();
-      cones.setMatrixAt(i, dummy.matrix); trunks.setMatrixAt(i, dummy.matrix);
-    }
-    group.add(cones, trunks);
+    // Everything that grows: trees, undergrowth, grass; and the ditch along each verge.
+    const ditch = new StripBuilder();
+    const scenery = this.scenery.build(k, ditch);
+    if (ditch.pos.length) add(ditch.build(), this.scenery.ditch);
+    group.add(scenery);
+    group.userData.scenery = scenery;
 
     // Reflector posts every 40 m on both sides.
     const postS = [];
