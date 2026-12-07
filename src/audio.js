@@ -129,7 +129,13 @@ export class Audio {
     }
   }
 
-  burst({ freq = 400, type = 'lowpass', q = 1, dur = 0.2, vol = 0.5, attack = 0.005, when = 0 }) {
+  // pan: -1 hard left .. 1 hard right (0, the default, is centred).
+  _out(pan) {
+    if (!pan) return this.muffle;
+    const p = this.ctx.createStereoPanner(); p.pan.value = pan; p.connect(this.muffle); return p;
+  }
+
+  burst({ freq = 400, type = 'lowpass', q = 1, dur = 0.2, vol = 0.5, attack = 0.005, when = 0, pan = 0 }) {
     const ctx = this.ctx, t = ctx.currentTime + when;
     const s = ctx.createBufferSource(); s.buffer = this.noise;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
@@ -137,19 +143,20 @@ export class Audio {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(vol, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f).connect(g).connect(this.muffle);
+    s.connect(f).connect(g).connect(this._out(pan));
     s.loop = true; s.start(t, Math.random() * 2); s.stop(t + dur + 0.05);
   }
 
-  tone({ freq = 200, to = freq, dur = 0.3, vol = 0.2, type = 'sine', when = 0 }) {
+  tone({ freq = 200, to = freq, dur = 0.3, vol = 0.2, type = 'sine', when = 0, pan = 0, attack = 0 }) {
     const ctx = this.ctx, t = ctx.currentTime + when;
     const o = ctx.createOscillator(); o.type = type;
     o.frequency.setValueAtTime(freq, t);
     o.frequency.exponentialRampToValueAtTime(to, t + dur);
     const g = ctx.createGain();
-    g.gain.setValueAtTime(vol, t);
+    if (attack) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); }
+    else g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.muffle);
+    o.connect(g).connect(this._out(pan));
     o.start(t); o.stop(t + dur + 0.05);
   }
 
@@ -190,11 +197,70 @@ export class Audio {
     this.burst({ freq: 4000, type: 'highpass', dur: 0.6, vol: 0.4 });
     this.tone({ freq: 70, to: 30, dur: 1.2, vol: 0.6 });
   }
-  sting() {
+  // June in a mirror: a sour chord swells, a breath close by on the mirror's side, then the heart.
+  sting(pan = 0) {
     if (!this.ready) return;
-    this.tone({ freq: 311, to: 293, dur: 2.5, vol: 0.06, type: 'sawtooth' });
-    this.tone({ freq: 440, to: 415, dur: 2.5, vol: 0.05, type: 'sawtooth' });
+    this.tone({ freq: 311, to: 293, dur: 2.5, vol: 0.1, type: 'sawtooth' });
+    this.tone({ freq: 440, to: 415, dur: 2.5, vol: 0.08, type: 'sawtooth' });
     this.burst({ freq: 300, dur: 2.5, vol: 0.2, attack: 0.8 });
+    this.burst({ freq: 1300, type: 'bandpass', q: 1.2, dur: 1.1, vol: 0.3, attack: 0.5, pan: pan * 0.8, when: 0.2 });   // a long breath out
+    this.heartbeat(4, 1.2);
+  }
+
+  // The woman on the verge is gone: a crack of static, a drop in the gut, and the ears ringing.
+  vanish() {
+    if (!this.ready) return;
+    this.burst({ freq: 2600, type: 'highpass', dur: 0.28, vol: 0.55 });
+    this.burst({ freq: 900, type: 'bandpass', q: 0.8, dur: 0.18, vol: 0.35 });
+    this.tone({ freq: 62, to: 26, dur: 1.1, vol: 0.55 });
+    this.tone({ freq: 3400, to: 3300, dur: 2.6, vol: 0.022, attack: 0.05 });
+    this.heartbeat(5, 0.9, 0.5);
+  }
+
+  // Heartbeats: n lub-dubs, starting `gap` seconds apart and slowing as he calms down.
+  heartbeat(n = 4, gap = 0.9, when = 0) {
+    if (!this.ready) return;
+    let t = when;
+    for (let i = 0; i < n; i++) {
+      const v = 0.5 * (1 - i / (n + 1));
+      this.tone({ freq: 58, to: 40, dur: 0.16, vol: v, when: t });
+      this.burst({ freq: 90, dur: 0.1, vol: v * 0.6, when: t });
+      this.tone({ freq: 50, to: 36, dur: 0.14, vol: v * 0.6, when: t + 0.22 });
+      t += gap + i * 0.12;
+    }
+  }
+
+  // The dash electrics stutter while the clock shows 2:47: mains hum and crackles.
+  glitchBuzz(seconds) {
+    if (!this.ready) return;
+    this.tone({ freq: 100, to: 98, dur: seconds, vol: 0.1, type: 'square', attack: 0.05 });
+    for (let t = 0; t < seconds; t += 0.05 + Math.random() * 0.35) this.burst({ freq: 3500, type: 'highpass', dur: 0.03, vol: 0.45 + Math.random() * 0.35, when: t });
+  }
+
+  // Things that happen on their own on a long empty drive. Called now and then by the game.
+  creep(kind) {
+    if (!this.ready) return;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    if (kind === 'knock') {          // something knocking inside the box behind the cab
+      [0, 0.7, 1.4].forEach((w) => { this.burst({ freq: 110, dur: 0.2, vol: 1, when: w }); this.tone({ freq: 70, to: 50, dur: 0.16, vol: 0.634, when: w }); });
+    } else if (kind === 'roof') {    // a heavy thud on the cab roof, then something dragging across it
+      this.burst({ freq: 160, dur: 0.3, vol: 1 });
+      this.tone({ freq: 80, to: 45, dur: 0.3, vol: 0.728 });
+      this.burst({ freq: 520, type: 'bandpass', q: 2.5, dur: 1.4, vol: 0.7, attack: 0.5, when: 0.35, pan: side * 0.5 });
+    } else if (kind === 'whisper') { // a whisper right at one ear
+      let t = 0;
+      for (let i = 0; i < 7 + Math.random() * 5; i++) {
+        const syl = 0.06 + Math.random() * 0.12;
+        this.burst({ freq: 2400 + Math.random() * 2200, type: 'bandpass', q: 2.5, dur: syl, vol: 1, attack: 0.02, when: t, pan: side * 0.9 });
+        t += syl + (Math.random() < 0.2 ? 0.2 : 0.02);
+      }
+    } else if (kind === 'wail') {    // far off in the trees, a woman's voice, or the wind
+      this.tone({ freq: 880, to: 600, dur: 3.2, vol: 0.238, type: 'triangle', attack: 0.9, pan: side * 0.7 });
+      this.tone({ freq: 884, to: 604, dur: 3.2, vol: 0.173, type: 'sine', attack: 1.1, pan: side * 0.7 });
+    } else if (kind === 'creak') {   // the cab groans
+      this.tone({ freq: 95, to: 72, dur: 1.3, vol: 0.432, type: 'sawtooth', attack: 0.3 });
+      this.burst({ freq: 380, type: 'bandpass', q: 6, dur: 1.2, vol: 0.576, attack: 0.3 });
+    }
   }
   // Muffled radio speech: band-passed noise chopped into syllables. A stand-in until real voice lines exist.
   voice(seconds, pitch = 1) {

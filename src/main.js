@@ -64,12 +64,12 @@ const g = {
   stoppedTime: 0, stopEvents: 0, knocked: false,
   blinkT: 0, blinkDur: 0, micro: 0, crashT: 0, crashes: 0, glitchT: 0, dread: 0,
   history: [], histTimer: 0, done: new Set(), paused: true, started: false,
-  juneT: -1, figureS: 0, gpsGlitchT: 0, look: { yaw: 0, pitch: 0 }, drink: -1, drinkTilt: 0, drinkSipped: false,
+  juneT: -1, figureS: 0, gpsGlitchT: 0, creepT: 25, lastCreep: '', look: { yaw: 0, pitch: 0 }, drink: -1, drinkTilt: 0, drinkSipped: false,
   startS: START_S,
   onFoot: false, dropsDone: 0, drop: null, fade: null, auto: null, transit: null, radioStatic: false, scanT: 0, canExit: false,
   get dist() { return this.s - this.startS; },
   get km() { return kmAt(this.s); },
-  clockGlitch(sec) { this.glitchT = sec; this.dread = Math.max(this.dread, 0.6); },
+  clockGlitch(sec) { this.glitchT = sec; this.dread = Math.max(this.dread, 0.6); audio.glitchBuzz(sec); },
   vergeFigure() { this.figureS = this.s + 95; },
   gpsGlitch(sec) {
     this.gpsGlitchT = sec; this.dread = Math.max(this.dread, 0.5);
@@ -401,6 +401,7 @@ function step(dt) {
   runBeats();
   updateJune(dt);
   updateFigure();
+  updateCreeps(dt);
 
   traffic.update(dt, g.s);
   road.update(g.s, g.time);
@@ -783,13 +784,28 @@ function updateFigure() {
   const ahead = g.figureS - g.s;
   if (ahead < 16 || (ahead < 60 && g.blinkT > 0) || g.micro > 0 || g.onFoot) {
     figure.visible = false; g.figureS = 0;
-    if (ahead < 60) g.dread = Math.max(g.dread, 0.7);
+    if (ahead < 60) { g.dread = Math.max(g.dread, 0.7); audio.vanish(); }
     return;
   }
   const p = roadPoint(g.figureS, -4.6);
   figure.position.set(p.x, 0, p.z);
   figure.rotation.y = roadYaw(g.figureS) + Math.PI * 0.92;   // facing the oncoming lorry, a little toward the road
   figure.visible = true;
+}
+
+// Now and then, on the open road, something you can hear but not see: a knock from the box
+// behind, a thud on the roof, a whisper at one ear, a wail in the trees, the cab groaning.
+// Never during a delivery, and never the same one twice running.
+const CREEPS = ['knock', 'roof', 'whisper', 'wail', 'creak'];
+function updateCreeps(dt) {
+  if (g.dist < 400 || g.auto || g.transit || g.crashT > 0 || g.micro > 0) return;
+  g.creepT -= dt;
+  if (g.creepT > 0) return;
+  g.creepT = 18 + Math.random() * 22;
+  const pick = CREEPS.filter((c) => c !== g.lastCreep);
+  g.lastCreep = pick[Math.floor(Math.random() * pick.length)];
+  audio.creep(g.lastCreep);
+  g.dread = Math.max(g.dread, 0.35);
 }
 
 // June appears in a mirror once, the first time Ray checks one after KM 109.55, then is gone.
@@ -805,7 +821,7 @@ function updateJune(dt) {
       june.visible = true;
       g.juneT = 0;
       g.dread = 1;
-      audio.sting();
+      audio.sting(lookingRight ? 1 : -1);
     }
   } else if (g.juneT >= 0 && june.visible) {
     g.juneT += dt;
