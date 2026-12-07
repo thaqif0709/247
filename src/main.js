@@ -777,18 +777,37 @@ function render() {
   // Glare from an oncoming car's headlights.
   let glare = 0;
   if (traffic.active) {
+    camera.updateMatrixWorld(true);   // project with this frame's head turn, not last frame's
     traffic.lampWorld(tmp);
-    const d = tmp.distanceTo(onFootCam ? foot.rig.position : lorry.group.position);
+    const eye = onFootCam ? foot.rig.position : lorry.group.position;
+    const d = tmp.distanceTo(eye);
+    const seen = lampInSight(eye, tmp);
     tmp.project(camera);
-    if (tmp.z < 1 && Math.abs(tmp.x) < 1.2 && Math.abs(tmp.y) < 1.2) {
+    if (seen && tmp.z < 1 && Math.abs(tmp.x) < 1.2 && Math.abs(tmp.y) < 1.2) {
       glare = Math.pow(THREE.MathUtils.clamp(1 - d / 220, 0, 1), 2) * 0.9;
-      u.uGlare.value.set(tmp.x * 0.5 + 0.5, tmp.y * 0.5 + 0.5, glare);
+      u.uGlare.value.x = tmp.x * 0.5 + 0.5; u.uGlare.value.y = tmp.y * 0.5 + 0.5;
     }
   }
-  if (!glare) u.uGlare.value.z = 0;
+  // Ease the glare in and out so it doesn't pop when the car rounds a bend.
+  u.uGlare.value.z += (glare - u.uGlare.value.z) * 0.2;
 
   if (!onFootCam) lorry.renderMirrors(renderer, scene);
   pixel.render(scene, camera);
+}
+
+// Is an oncoming car's lamp actually visible, or hidden by the forest on a bend?
+// The road is cut through trees, so if the straight line from us to the lamp strays
+// more than a few metres off the road anywhere in between, the trees are in the way.
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+function lampInSight(eye, lamp) {
+  const s0 = g.s, s1 = traffic.s;
+  for (let i = 1; i < 8; i++) {
+    const t = i / 8, si = s0 + (s1 - s0) * t;
+    const r = roadPoint(si, 0);
+    _a.set(eye.x + (lamp.x - eye.x) * t, 0, eye.z + (lamp.z - eye.z) * t);
+    if (Math.hypot(_a.x - r.x, _a.z - r.z) > 9) return false;
+  }
+  return true;
 }
 
 function resize() {

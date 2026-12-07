@@ -37,14 +37,20 @@ export class Traffic {
         this.speed = 18 + Math.random() * 6;
         this.group.visible = true;
         this.light.intensity = 1200;
+        this.place();   // put it on the road now, not where the last car vanished
       }
       return;
     }
     this.s -= this.speed * dt;
+    this.place();
+    if (this.s < lorryS - 60) this.reset();
+  }
+
+  place() {
     const p = roadPoint(this.s, LANE);
     this.group.position.set(p.x, 0, p.z);
     this.group.rotation.y = roadYaw(this.s) + Math.PI;
-    if (this.s < lorryS - 60) this.reset();
+    this.group.updateMatrixWorld(true);   // lamps, spotlight and glare all read this frame's position
   }
 
   reset() {
