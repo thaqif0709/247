@@ -72,10 +72,28 @@ function placeOnLane(s) {
 }
 placeOnLane(START_S);
 
+// ---------- Volume ----------
+// One overall volume, set from the start/pause screens or with - and =, remembered between visits.
+const volSliders = [...document.querySelectorAll('.vol input')];
+function setVolume(pct, announce = false) {
+  pct = Math.round(Math.min(100, Math.max(0, pct)) / 5) * 5;
+  audio.setVolume(pct / 100);
+  for (const el of volSliders) { el.value = pct; el.nextElementSibling.textContent = pct; }
+  try { localStorage.setItem('247.volume', pct); } catch {}
+  if (announce) subs.hint(`Volume ${pct}%`, 1.5);
+}
+for (const el of volSliders) {
+  el.addEventListener('input', () => setVolume(+el.value));
+  // Using the slider shouldn't count as "click to start".
+  for (const ev of ['click', 'mousedown', 'pointerdown']) el.parentElement.addEventListener(ev, (e) => e.stopPropagation());
+}
+setVolume(+(localStorage.getItem('247.volume') ?? 80));
+
 // ---------- Input ----------
 const keys = {};
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
+  if (e.code === 'Minus' || e.code === 'Equal') { setVolume(audio.volume * 100 + (e.code === 'Minus' ? -10 : 10), g.started); return; }
   if (e.repeat || !g.started) return;
   if (g.onFoot) {   // out of the cab, its switches are out of reach
     switch (e.code) {

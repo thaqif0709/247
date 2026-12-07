@@ -32,6 +32,7 @@ To share it online, turn on GitHub Pages for this repo (Settings → Pages → d
 | R | Radio |
 | Q | Driver's window |
 | C | Coffee (3 cups) |
+| - / = | Volume down / up (also a slider on the start and pause screens; remembered) |
 | P | Switch palette: teal, sepia, ink & cream |
 | ` | Debug readout |
 

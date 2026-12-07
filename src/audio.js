@@ -9,7 +9,13 @@ function noiseBuffer(ctx, seconds = 3) {
 }
 
 export class Audio {
-  constructor() { this.ready = false; }
+  constructor() { this.ready = false; this.volume = 0.8; }
+
+  // Overall volume, 0..1, from the settings slider. Squared so the slider feels even to the ear.
+  setVolume(v) {
+    this.volume = Math.min(1, Math.max(0, v));
+    if (this.out) this.out.gain.setTargetAtTime(this.volume * this.volume, this.ctx.currentTime, 0.03);
+  }
 
   start() {
     if (this.ready) { this.ctx.resume(); return; }
@@ -20,7 +26,8 @@ export class Audio {
     this.muffle = ctx.createBiquadFilter();
     this.muffle.type = 'lowpass'; this.muffle.frequency.value = 18000;
     this.master = ctx.createGain(); this.master.gain.value = 0.9;
-    this.muffle.connect(this.master).connect(ctx.destination);
+    this.out = ctx.createGain(); this.out.gain.value = this.volume * this.volume;
+    this.muffle.connect(this.master).connect(this.out).connect(ctx.destination);
 
     const src = () => { const s = ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; s.start(0, Math.random() * 2); return s; };
     const filt = (type, f, q = 0.7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
