@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>2:47</title>
+  <style>
+    :root { --ink: #03080a; --paper: #d4f0dc; --mid: #1b5550; --accent: #d9893a; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    body {
+      font-family: "Courier New", Courier, monospace; font-weight: bold;
+      color: var(--paper); -webkit-font-smoothing: none; font-smooth: never;
+      text-transform: uppercase; letter-spacing: 0.06em;
+    }
+    #game canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: none; }
+    #sub {
+      position: fixed; left: 6vw; right: 6vw; bottom: 7vh; font-size: clamp(14px, 2.1vw, 24px);
+      line-height: 1.5; text-shadow: 3px 3px 0 var(--ink); pointer-events: none; text-transform: none;
+    }
+    #who { color: var(--accent); }
+    #who[data-who="RADIO"] { color: var(--paper); opacity: 0.7; }
+    #line { color: var(--paper); }
+    #hint {
+      position: fixed; top: 4vh; left: 50%; transform: translateX(-50%); padding: 6px 14px;
+      font-size: clamp(11px, 1.3vw, 15px); background: var(--ink); border: 3px solid var(--mid);
+      opacity: 0; transition: opacity 0.6s steps(4); pointer-events: none; white-space: nowrap;
+    }
+    #debug { position: fixed; left: 8px; top: 8px; font-size: 12px; background: #000a; padding: 4px 8px; }
+    .screen {
+      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: color-mix(in srgb, var(--ink) 78%, transparent); cursor: pointer; text-align: center; gap: 1.2em;
+    }
+    .screen[hidden] { display: none; }
+    .title { font-size: clamp(64px, 14vw, 180px); line-height: 1; letter-spacing: 0.04em; text-shadow: 6px 6px 0 var(--mid); }
+    .sub { color: var(--accent); font-size: clamp(12px, 1.6vw, 18px); }
+    .controls { display: grid; grid-template-columns: auto auto; gap: 4px 22px; font-size: clamp(11px, 1.2vw, 14px); text-align: left; opacity: 0.85; }
+    .controls b { color: var(--accent); }
+    .blink { animation: blink 1.2s steps(2) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+    .small { font-size: 11px; opacity: 0.6; }
+  </style>
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head>
+<body>
+  <div id="game"></div>
+  <div id="sub"><span id="who"></span><span id="line"></span></div>
+  <div id="hint"></div>
+  <div id="debug" hidden></div>
+
+  <div id="start" class="screen">
+    <div class="title">2:47</div>
+    <div class="sub">Night 1: The Route &middot; driving prototype</div>
+    <div class="controls">
+      <b>W / S</b><span>accelerate / brake</span>
+      <b>A / D</b><span>steer (hold gently)</span>
+      <b>Mouse</b><span>look around: check your mirrors</span>
+      <b>Right mouse / Space</b><span>focus (zoom in)</span>
+      <b>F</b><span>wipers</span>
+      <b>H</b><span>high beams</span>
+      <b>R</b><span>radio</span>
+      <b>Q</b><span>window</span>
+      <b>C</b><span>coffee</span>
+      <b>P</b><span>change palette</span>
+    </div>
+    <div class="blink">Click to start</div>
+    <div class="small">Headphones recommended</div>
+  </div>
+  <div id="pause" class="screen" hidden>
+    <div class="sub">Paused</div>
+    <div class="blink">Click to keep driving</div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

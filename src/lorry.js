@@ -1,0 +1,363 @@
+// The lorry: cab interior, side mirrors, wipers, rain on the windscreen, dashboard and headlights.
+// Lorry space: x right, y up, -z forward. Origin is on the ground under the cab.
+import * as THREE from 'three';
+
+export const LAYER_MAIN_ONLY = 1;   // cab interior: seen by the driver, not in mirrors
+export const LAYER_MIRROR_ONLY = 2; // things that exist only in the mirrors
+
+// Right-hand drive (Malaysia / UK): the driver sits on the right.
+export const EYE = new THREE.Vector3(0.55, 2.45, 0);
+
+function onLayer(obj, layer) { obj.traverse((o) => o.layers.set(layer)); return obj; }
+
+// Windscreen in lorry space.
+const WS = { x0: -1.15, x1: 1.15, y0: 1.92, y1: 2.95, z: -1.06 };
+const WS_W = WS.x1 - WS.x0, WS_H = WS.y1 - WS.y0;
+const WIPER_LEN = 0.8;
+const WIPER_REST = 0.06, WIPER_MAX = 2.45;
+
+function box(w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  return m;
+}
+
+function canvasTexture(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return { canvas: c, ctx: c.getContext('2d'), tex: t };
+}
+
+export class Lorry {
+  constructor(scene) {
+    this.group = new THREE.Group();
+    scene.add(this.group);
+
+    // Driver's head (mouse look) and camera.
+    this.head = new THREE.Object3D();
+    this.head.position.copy(EYE);
+    this.head.rotation.order = 'YXZ';
+    this.group.add(this.head);
+    this.camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.05, 400);
+    this.camera.layers.enable(LAYER_MAIN_ONLY);
+    this.head.add(this.camera);
+
+    this.buildCab();
+    this.buildCargoBox();
+    this.buildMirrors();
+    this.buildWipersAndGlass();
+    this.buildDashboard();
+    this.buildRulesCard();
+    this.buildLights();
+
+    this.wiperAngle = WIPER_REST;
+    this.wiperPhase = 0;
+    this.wipersOn = false;
+    this.highBeams = false;
+  }
+
+  buildCab() {
+    const dark = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.9 });
+    const darker = new THREE.MeshStandardMaterial({ color: 0x131417, roughness: 0.9 });
+    const cab = new THREE.Group();
+    cab.add(box(2.4, 0.5, 0.75, dark, 0, 1.67, -0.85));        // dashboard
+    cab.add(box(2.4, 0.06, 2.3, darker, 0, 2.98, -0.05));       // roof
+    cab.add(box(0.1, 1.1, 0.1, darker, -1.18, 2.44, -1.05));    // A-pillars
+    cab.add(box(0.1, 1.1, 0.1, darker, 1.18, 2.44, -1.05));
+    cab.add(box(2.4, 0.08, 0.08, darker, 0, 2.97, -1.06));      // windscreen header
+    cab.add(box(0.06, 0.8, 2.1, dark, -1.2, 1.7, -0.05));       // doors (below windows)
+    cab.add(box(0.06, 0.8, 2.1, dark, 1.2, 1.7, -0.05));
+    cab.add(box(0.08, 0.95, 0.12, darker, -1.2, 2.52, 0.95));   // B-pillars
+    cab.add(box(0.08, 0.95, 0.12, darker, 1.2, 2.52, 0.95));
+    cab.add(box(2.4, 1.6, 0.06, darker, 0, 2.2, 1.0));          // back wall
+    cab.add(box(0.06, 0.06, 2.1, darker, -1.2, 2.95, -0.05));   // door frame tops
+    cab.add(box(0.06, 0.06, 2.1, darker, 1.2, 2.95, -0.05));
+    // Sun visor, slightly down on the driver's side.
+    const visor = box(0.7, 0.02, 0.3, dark, 0.55, 2.9, -0.8);
+    visor.rotation.x = 0.35;
+    cab.add(visor);
+
+    // Steering wheel: tilted towards the driver; the inner group turns.
+    this.wheel = new THREE.Group();
+    this.wheel.position.set(0.55, 1.9, -0.45);
+    this.wheel.rotation.x = -1.05;
+    const wheelInner = new THREE.Group();
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.6 });
+    wheelInner.add(new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.022, 8, 28), rimMat));
+    for (const a of [0, 2.1, 4.2]) {
+      const spoke = box(0.2, 0.03, 0.02, rimMat, Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0);
+      spoke.rotation.z = a;
+      wheelInner.add(spoke);
+    }
+    wheelInner.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 12).rotateX(Math.PI / 2), rimMat));
+    this.wheel.add(wheelInner);
+    this.wheelInner = wheelInner;
+    cab.add(this.wheel);
+
+    // Thermos on the dash.
+    const thermos = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 10),
+      new THREE.MeshStandardMaterial({ color: 0x4a2a1f, roughness: 0.5 }));
+    thermos.position.set(-0.25, 2.04, -0.75);
+    cab.add(thermos);
+
+    // Faint amber glow from the instruments so the cab isn't pure black.
+    const glow = new THREE.PointLight(0xffa040, 0.3, 1.6, 2);
+    glow.position.set(0.55, 1.98, -0.5);
+    cab.add(glow);
+
+    onLayer(cab, LAYER_MAIN_ONLY);
+    glow.layers.enableAll();
+    this.group.add(cab);
+  }
+
+  buildCargoBox() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#8c8a80'; g.fillRect(0, 0, 512, 128);
+    g.fillStyle = '#7a3324'; g.fillRect(0, 88, 512, 14);
+    g.fillStyle = '#2a2a2a'; g.font = 'bold 46px monospace'; g.textAlign = 'center';
+    g.fillText('HALLOWAY FREIGHT', 256, 66);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const side = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 });
+    const plain = new THREE.MeshStandardMaterial({ color: 0x8c8a80, roughness: 0.8 });
+    // BoxGeometry face order: +x, -x, +y, -y, +z, -z
+    const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.0, 10), [side, side, plain, plain, plain, plain]);
+    cargo.position.set(0, 2.6, 6.3);
+    this.group.add(cargo);
+    // Lower cab exterior, seen in the mirrors.
+    const cabBody = box(2.42, 1.6, 2.2, new THREE.MeshStandardMaterial({ color: 0x5c1f18, roughness: 0.6 }), 0, 1.0, -0.05);
+    this.group.add(cabBody);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9 });
+    for (const z of [-0.2, 8.5, 9.9]) for (const x of [-1.15, 1.15]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 14).rotateZ(Math.PI / 2), wheelMat);
+      w.position.set(x, 0.5, z);
+      this.group.add(w);
+    }
+    // Tail lights wash the road behind in red (visible in the mirrors).
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2010 });
+    this.group.add(box(0.25, 0.12, 0.05, tailMat, -1.0, 1.2, 11.32), box(0.25, 0.12, 0.05, tailMat, 1.0, 1.2, 11.32));
+    // Amber side marker lights along the trailer: a line of lights in each mirror.
+    const marker = new THREE.MeshBasicMaterial({ color: 0xffa020 });
+    for (let z = 2.0; z <= 11; z += 1.8) for (const x of [-1.27, 1.27]) this.group.add(box(0.03, 0.07, 0.1, marker, x, 1.15, z));
+    const tail = new THREE.PointLight(0xff2a14, 160, 35, 1.5);
+    tail.position.set(0, 1.3, 12);
+    this.group.add(tail);
+  }
+
+  buildMirrors() {
+    this.mirrors = [];
+    const housingMat = new THREE.MeshStandardMaterial({ color: 0x111113, roughness: 0.7 });
+    const specs = [
+      { x: -1.5, yaw: Math.PI - 0.09 },
+      { x: 1.5, yaw: Math.PI + 0.12 },
+    ];
+    for (const sp of specs) {
+      const pos = new THREE.Vector3(sp.x, 2.4, -0.95);
+      const rt = new THREE.WebGLRenderTarget(64, 104, { samples: 0 });
+      rt.texture.magFilter = THREE.NearestFilter;
+      rt.texture.minFilter = THREE.NearestFilter;
+      const cam = new THREE.PerspectiveCamera(34, 0.6, 0.3, 300);
+      cam.position.copy(pos).add(new THREE.Vector3(0, 0, 0.12));
+      cam.rotation.y = sp.yaw;
+      cam.layers.set(0);
+      cam.layers.enable(LAYER_MIRROR_ONLY);
+      this.group.add(cam);
+
+      const faceGeo = new THREE.PlaneGeometry(0.36, 0.6);
+      const uv = faceGeo.attributes.uv; // mirror image: flip horizontally
+      for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+      const face = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: rt.texture, color: new THREE.Color(2.4, 2.5, 2.6) }));
+      const toEye = EYE.clone().sub(pos);
+      const holder = new THREE.Group();
+      holder.position.copy(pos);
+      holder.rotation.y = Math.atan2(toEye.x, toEye.z);
+      holder.add(face);
+      const housing = box(0.42, 0.66, 0.07, housingMat, 0, 0, -0.045);
+      holder.add(housing);
+      const arm = box(Math.abs(sp.x) - 1.2, 0.03, 0.03, housingMat, (sp.x > 0 ? -1 : 1) * (Math.abs(sp.x) - 1.2) / 2, -0.15, 0);
+      this.group.add(onLayer(holder, LAYER_MAIN_ONLY));
+      const armWorld = arm.clone();
+      armWorld.position.add(pos);
+      this.group.add(armWorld);
+      this.mirrors.push({ cam, rt, face });
+    }
+  }
+
+  buildWipersAndGlass() {
+    // Rain on the windscreen is painted into a canvas; the wipers erase it.
+    const W = 512, H = Math.round(512 * WS_H / WS_W);
+    const { canvas, ctx, tex } = canvasTexture(W, H);
+    tex.magFilter = THREE.NearestFilter;
+    this.glass = { canvas, ctx, tex, W, H };
+    const glassMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(WS_W, WS_H),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }),
+    );
+    glassMesh.position.set((WS.x0 + WS.x1) / 2, (WS.y0 + WS.y1) / 2, WS.z);
+    glassMesh.renderOrder = 2;
+    this.group.add(onLayer(glassMesh, LAYER_MAIN_ONLY));
+
+    // Left side window: faint glass, removed when the window is wound down.
+    this.sideGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.9, 0.82),
+      new THREE.MeshBasicMaterial({ color: 0x8090a0, transparent: true, opacity: 0.02, depthWrite: false }),
+    );
+    this.sideGlass.position.set(1.19, 2.52, -0.05);
+    this.sideGlass.rotation.y = -Math.PI / 2;
+    this.group.add(onLayer(this.sideGlass, LAYER_MAIN_ONLY));
+
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.8 });
+    this.wipers = [0.62, -0.42].map((px) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(px, WS.y0 + 0.02, WS.z + 0.03);
+      const blade = box(WIPER_LEN, 0.018, 0.02, bladeMat, -WIPER_LEN / 2, 0, 0);
+      pivot.add(blade);
+      this.group.add(onLayer(pivot, LAYER_MAIN_ONLY));
+      return { pivot, cx: ((px - WS.x0) / WS_W) * W, cy: H - (0.02 / WS_H) * H };
+    });
+  }
+
+  buildDashboard() {
+    const { canvas, ctx, tex } = canvasTexture(256, 96);
+    tex.magFilter = THREE.NearestFilter;
+    this.dash = { canvas, ctx, tex, timer: 0 };
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.21), new THREE.MeshBasicMaterial({ map: tex }));
+    panel.position.set(0.55, 1.99, -0.72);
+    panel.rotation.x = -0.35;
+    this.group.add(onLayer(panel, LAYER_MAIN_ONLY));
+  }
+
+  buildRulesCard() {
+    const { ctx, tex } = canvasTexture(256, 192);
+    ctx.fillStyle = '#d9d2bd'; ctx.fillRect(0, 0, 256, 192);
+    ctx.fillStyle = '#9a2a1e'; ctx.fillRect(0, 0, 256, 26);
+    ctx.fillStyle = '#e8e2d0'; ctx.font = 'bold 15px monospace';
+    ctx.fillText('HALLOWAY FREIGHT', 10, 18);
+    ctx.fillStyle = '#1e1a2a';
+    ctx.font = 'italic 17px "Segoe Print","Bradley Hand","Comic Sans MS",cursive';
+    ['1. Do not stop.', '2. No passengers.', '3. Never deliver to', '    41 Harrow Lane.', '4. After 3:00 AM, do', '    not answer dispatch.']
+      .forEach((line, i) => ctx.fillText(line, 10, 50 + i * 24));
+    const card = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.15), new THREE.MeshBasicMaterial({ map: tex, color: 0x9a9488 }));
+    card.position.set(0.0, 1.925, -0.68);
+    card.rotation.set(-1.25, 0, -0.12);
+    this.group.add(onLayer(card, LAYER_MAIN_ONLY));
+  }
+
+  buildLights() {
+    this.headlights = [-0.85, 0.85].map((x) => {
+      const l = new THREE.SpotLight(0xfff0d0, 1400, 0, 0.42, 0.55, 1.5);
+      l.position.set(x, 1.0, -1.3);
+      l.target.position.set(x * 0.4, 0, -40);
+      this.group.add(l, l.target);
+      return l;
+    });
+  }
+
+  setHighBeams(on) {
+    this.highBeams = on;
+    for (const l of this.headlights) {
+      l.intensity = on ? 2800 : 1400;
+      l.angle = on ? 0.55 : 0.42;
+      l.target.position.y = on ? 1.2 : 0;
+      l.target.position.z = on ? -70 : -40;
+    }
+  }
+
+  // Wipers and rain on the glass. Returns 'end' at the end of each sweep for the thunk sound.
+  updateGlass(dt, speed, rainRate) {
+    const { ctx, W, H, tex } = this.glass;
+    let event = null;
+    // New drops: more when moving fast.
+    const drops = rainRate * (8 + speed * 1.6) * dt;
+    for (let i = 0; i < drops; i++) {
+      const x = Math.random() * W, y = Math.random() * H;
+      const r = 0.5 + Math.random() * 1.6;
+      ctx.fillStyle = `rgba(160,180,195,${0.06 + Math.random() * 0.12})`;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      if (r > 1.6) { ctx.fillStyle = 'rgba(230,240,255,0.25)'; ctx.fillRect(x - r * 0.4, y - r * 0.5, 1, 1); }
+    }
+
+    const prev = this.wiperAngle;
+    if (this.wipersOn || this.wiperPhase > 0) {
+      const before = this.wiperPhase;
+      this.wiperPhase += dt * (Math.PI * 2) / 1.5;
+      if (before < Math.PI && this.wiperPhase >= Math.PI) event = 'top';
+      if (this.wiperPhase >= Math.PI * 2) {
+        event = 'end';
+        this.wiperPhase = this.wipersOn ? this.wiperPhase - Math.PI * 2 : 0;
+      }
+      this.wiperAngle = WIPER_REST + (WIPER_MAX - WIPER_REST) * (1 - Math.cos(this.wiperPhase)) / 2;
+    }
+    const cur = this.wiperAngle;
+    if (cur !== prev) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = '#000';
+      const L = (WIPER_LEN / WS_W) * W * 1.02, Ly = (WIPER_LEN / WS_H) * H * 1.02;
+      for (const w of this.wipers) {
+        ctx.beginPath();
+        ctx.moveTo(w.cx, w.cy);
+        const a0 = Math.min(prev, cur) - 0.03, a1 = Math.max(prev, cur) + 0.03;
+        for (let i = 0; i <= 6; i++) {
+          const a = a0 + ((a1 - a0) * i) / 6;
+          ctx.lineTo(w.cx - Math.cos(a) * L, w.cy - Math.sin(a) * Ly); // mirrored: blades park on the left
+        }
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+    for (const w of this.wipers) w.pivot.rotation.z = -this.wiperAngle;
+    tex.needsUpdate = true;
+    return event;
+  }
+
+  drawDashboard(dt, info) {
+    const d = this.dash;
+    d.timer -= dt;
+    if (d.timer > 0) return;
+    d.timer = 0.1;
+    const g = d.ctx;
+    g.fillStyle = '#07060a'; g.fillRect(0, 0, 256, 96);
+    const amber = '#ff9c33';
+    // Speedometer.
+    g.strokeStyle = '#3a2410'; g.lineWidth = 4;
+    g.beginPath(); g.arc(48, 56, 34, Math.PI * 0.8, Math.PI * 2.2); g.stroke();
+    g.strokeStyle = amber; g.lineWidth = 1;
+    for (let i = 0; i <= 8; i++) {
+      const a = Math.PI * 0.8 + (Math.PI * 1.4 * i) / 8;
+      g.beginPath(); g.moveTo(48 + Math.cos(a) * 28, 56 + Math.sin(a) * 28); g.lineTo(48 + Math.cos(a) * 34, 56 + Math.sin(a) * 34); g.stroke();
+    }
+    const a = Math.PI * 0.8 + Math.PI * 1.4 * Math.min(info.mph / 80, 1);
+    g.strokeStyle = '#ffcc66'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(48, 56); g.lineTo(48 + Math.cos(a) * 30, 56 + Math.sin(a) * 30); g.stroke();
+    g.fillStyle = amber; g.font = 'bold 11px monospace'; g.textAlign = 'center';
+    g.fillText(String(Math.round(info.mph)), 48, 80);
+    g.font = '7px monospace'; g.fillText('MPH', 48, 89);
+    // Clock.
+    g.fillStyle = info.clockGlitch ? '#ff4030' : amber;
+    g.font = 'bold 24px monospace';
+    g.fillText(info.clock, 150, 46);
+    g.font = '8px monospace'; g.fillStyle = amber;
+    g.fillText('AM', 150, 58);
+    // Odometer and indicators.
+    g.fillText('ROUTE 9  MI ' + info.mile.toFixed(1), 150, 82);
+    g.textAlign = 'left';
+    g.fillStyle = info.highBeams ? '#4aa3ff' : '#1a2a3a'; g.fillText('HI', 218, 20);
+    g.fillStyle = info.wipers ? '#7fd36b' : '#1a2a1a'; g.fillText('WIPE', 218, 34);
+    g.fillStyle = info.radio ? amber : '#2a1a0a'; g.fillText('RADIO', 218, 48);
+    g.fillStyle = info.window ? '#e0e0e0' : '#222'; g.fillText('WIN', 218, 62);
+    d.tex.needsUpdate = true;
+  }
+
+  renderMirrors(renderer, scene) {
+    for (const m of this.mirrors) {
+      renderer.setRenderTarget(m.rt);
+      renderer.render(scene, m.cam);
+    }
+    renderer.setRenderTarget(null);
+  }
+}
