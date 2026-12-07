@@ -138,7 +138,7 @@ export class Audio {
     g.gain.linearRampToValueAtTime(vol, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f).connect(g).connect(this.muffle);
-    s.start(t, Math.random() * 2); s.stop(t + dur + 0.05);
+    s.loop = true; s.start(t, Math.random() * 2); s.stop(t + dur + 0.05);
   }
 
   tone({ freq = 200, to = freq, dur = 0.3, vol = 0.2, type = 'sine', when = 0 }) {

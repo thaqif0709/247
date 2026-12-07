@@ -151,7 +151,17 @@ document.addEventListener('pointerlockchange', () => {
 function toggleWipers() { lorry.act('wipers', () => { lorry.wipersOn = !lorry.wipersOn; audio.click(); }); }
 function toggleRadio() { lorry.act('radio', () => { g.radio = !g.radio; g.radioStatic = false; lorry.setRadioLight(g.radio); audio.click(); }); }
 function toggleBeams() { lorry.act('beams', () => { lorry.setHighBeams(!lorry.highBeams); audio.click(); }); }
-function toggleWindow() { lorry.act('window', () => { g.window = !g.window; lorry.sideGlass.visible = !g.window; audio.ready && audio.burst({ freq: 300, type: 'bandpass', q: 1, dur: 0.6, vol: 0.15, attack: 0.2 }); }); }
+function toggleWindow() {
+  lorry.act('window', () => {
+    g.window = !g.window;
+    lorry.windowTarget = g.window ? 1 : 0;   // the glass winds down (or up) over ~2 s; see lorry.animWindow
+    const left = Math.max(0.3, Math.abs(lorry.windowTarget - lorry.windowOpen) * 2.2);
+    if (audio.ready) {   // the window motor's hum, then a soft thunk as it stops
+      audio.burst({ freq: 220, type: 'bandpass', q: 6, dur: left, vol: 0.08, attack: 0.08 });
+      audio.burst({ freq: 140, dur: 0.12, vol: 0.18, when: left });
+    }
+  });
+}
 
 // Drinking takes a few seconds: the left hand leaves the wheel, brings the paper cup up,
 // Ray tips his head back to drink (losing sight of the road), then puts it back.

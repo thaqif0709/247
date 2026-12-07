@@ -382,14 +382,22 @@ export class Lorry {
     glassMesh.renderOrder = 2;
     this.group.add(onLayer(glassMesh, LAYER_MAIN_ONLY));
 
-    // Left side window: faint glass, removed when the window is wound down.
-    this.sideGlass = new THREE.Mesh(
+    // Side window: faint glass with a lit top edge, wound down into the door by a motor.
+    // windowOpen eases toward windowTarget (0 shut, 1 fully down); see animWindow.
+    this.sideGlass = new THREE.Group();
+    const pane = new THREE.Mesh(
       new THREE.PlaneGeometry(1.9, 0.82),
-      new THREE.MeshBasicMaterial({ color: 0x8090a0, transparent: true, opacity: 0.02, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x8090a0, transparent: true, opacity: 0.04, depthWrite: false }),
     );
+    pane.rotation.y = -Math.PI / 2;
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 1.9), new THREE.MeshBasicMaterial({ color: 0x6a7884 }));
+    edge.position.y = 0.405;   // the glass's top edge catches the light as it slides
+    this.sideGlass.add(pane, edge);
     this.sideGlass.position.set(-0.01, 2.52, 1.05);
-    this.sideGlass.rotation.y = -Math.PI / 2;
     onLayer(this.sideGlass, LAYER_MAIN_ONLY);
+    this.sideGlass.traverse((o) => onLayer(o, LAYER_MAIN_ONLY));
+    this.windowOpen = 0;
+    this.windowTarget = 0;
     this.buildDoor();
 
     const bladeMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.8 });
@@ -1027,7 +1035,18 @@ export class Lorry {
     return event;
   }
 
+  /** Slide the side glass toward windowTarget at the motor's pace, about 2.2 s end to end. */
+  animWindow(dt) {
+    const d = this.windowTarget - this.windowOpen;
+    if (!d) return;
+    this.windowOpen += Math.sign(d) * Math.min(Math.abs(d), dt / 2.2);
+    // Ease the first and last bit so the glass starts and settles rather than snapping.
+    const t = this.windowOpen, e = t * t * (3 - 2 * t);
+    this.sideGlass.position.y = 2.52 - 0.8 * (0.15 * e + 0.85 * t);
+  }
+
   drawDashboard(dt, info) {
+    this.animWindow(dt);
     const d = this.dash;
     d.timer -= dt;
     if (d.timer > 0) return;
