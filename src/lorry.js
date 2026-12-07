@@ -350,7 +350,8 @@ export class Lorry {
   // in fits and starts, swallowing the small drops in their path and leaving a trail.
   // At speed the wind pushes them up the glass instead. The wipers clear what they sweep.
   // Returns 'top' or 'end' when a wiper reaches the end of its sweep (for the thunk sound).
-  updateGlass(dt, speed, rainRate) {
+  // turn: lateral acceleration in m/s² (+ = turning left). Water is thrown to the outside of the turn.
+  updateGlass(dt, speed, rainRate, turn = 0) {
     const { ctx, W, H, tex } = this.glass;
     const drops = (this.drops ??= []);
     const MAX = 520;
@@ -361,7 +362,7 @@ export class Lorry {
     while (this.dropAcc >= 1) {
       this.dropAcc--;
       if (drops.length >= MAX) drops.splice(0, 1);
-      const big = Math.random() < 0.18;
+      const big = Math.random() < 0.1;
       drops.push({ x: Math.random() * W, y: Math.random() * H, r: big ? 0.75 + Math.random() * 0.45 : 0.35 + Math.random() * 0.3, slide: big, go: 0, trail: 0, path: [] });
     }
 
@@ -370,14 +371,15 @@ export class Lorry {
     const wind = Math.max(0, speed - 6) * 2.6;  // px/s
     for (const d of drops) {
       // At speed the wind tears even small drops loose.
-      if (!d.slide && wind > 10 && Math.random() < wind * 0.004 * dt) d.slide = true;
+      const sway = Math.abs(turn) * 6;
+      if (!d.slide && (wind > 10 || sway > 12) && Math.random() < (wind + sway) * 0.0016 * dt) d.slide = true;
       if (!d.slide) continue;
       d.go -= dt;
       if (d.go <= 0) d.go = Math.random() < (wind > 10 ? 0.08 : 0.3) ? -(0.05 + Math.random() * 0.3) : 0.3 + Math.random() * 0.9; // brief stick, then run
       if (d.go < 0) continue;
       const gravity = 9 + d.r * 10;
       const vy = gravity - wind * (0.8 + d.r * 0.4);
-      const vx = (Math.random() - 0.5) * 4 + ((d.x - W / 2) / W) * wind * 0.9;
+      const vx = (Math.random() - 0.5) * 4 + ((d.x - W / 2) / W) * wind * 0.9 + turn * 6; // swerve right, water runs left
       const ox = d.x, oy = d.y;
       d.x += vx * dt; d.y += vy * dt;
       const moved = Math.hypot(d.x - ox, d.y - oy);
@@ -385,7 +387,7 @@ export class Lorry {
       if (d.trail > 1) {
         d.trail = 0;
         d.path.push(ox, oy);
-        if (d.path.length > 26) d.path.splice(0, 2);  // streak fades out behind
+        if (d.path.length > 18) d.path.splice(0, 2);  // streak fades out behind
         if (Math.random() < 0.12 && drops.length < MAX) { drops.push({ x: ox, y: oy, r: 0.3 + Math.random() * 0.15, slide: false, go: 0, trail: 0, path: [] }); d.r = Math.max(0.45, d.r - 0.01); }
       }
       // Swallow small drops in the path.
@@ -434,7 +436,7 @@ export class Lorry {
     for (const d of this.drops) {
       const p = d.path;
       if (p.length < 4) continue;
-      ctx.strokeStyle = 'rgba(150,175,192,0.13)';
+      ctx.strokeStyle = 'rgba(150,175,192,0.11)';
       ctx.beginPath(); ctx.moveTo(p[0], p[1]);
       for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
       ctx.lineTo(d.x, d.y);

@@ -284,7 +284,7 @@ function step(dt) {
   if (Math.abs(lorry.camera.fov - fov) > 0.1) { lorry.camera.fov += (fov - lorry.camera.fov) * Math.min(1, dt * 8); lorry.camera.updateProjectionMatrix(); }
 
   updateLook();
-  const wiper = lorry.updateGlass(dt, g.speed, 1);
+  const wiper = lorry.updateGlass(dt, g.speed, 1, yawRate * g.speed);
   if (wiper === 'end' || wiper === 'top') audio.wiperThunk();
   rain.update(dt, lorry.group.position, fx * g.speed, fz * g.speed, fx, fz);
 
