@@ -1,23 +1,24 @@
-// Night 1 script: dispatcher lines, radio news, the mirror figure and the 2:47 clock glitch.
+// Night 1 script: dispatcher lines, radio news, the 2:47 clock glitch and what happens between the drops.
 // Each beat fires once, when its condition first becomes true.
 
 export const BEATS = [
+  // ---- The depot to Lim's (KM 108 to 110.2: about a minute and a half) ----
   {
     id: 'intro', when: (g) => g.time > 3,
-    say: [['MARGE', "Evening, hon. Route 9 tonight. Just the one delivery on the manifest. Roads are slick, so take it slow."]],
+    say: [['MARGE', "Evening, hon. Route 9 tonight. Three drops on the manifest, all on the left. Roads are slick, so take it slow."]],
   },
   {
-    id: 'coffee', when: (g) => g.dist > 250,
+    id: 'coffee', when: (g) => g.dist > 280,
     say: [['MARGE', "Coffee machine's broke again. There's a thermos on the dash. Three cups, so make 'em last."]],
     hint: 'C  drink coffee when you get drowsy',
   },
   {
-    id: 'radio-hint', when: (g) => g.dist > 650,
+    id: 'radio-hint', when: (g) => g.dist > 560,
     say: [['MARGE', "Quiet out there tonight. Put the radio on if you get sleepy."]],
     hint: 'R  radio',
   },
   {
-    id: 'news', when: (g) => g.radio && !g.radioStatic && g.dist > 750 && g.dist < 2600,
+    id: 'news', when: (g) => g.radio && !g.radioStatic && g.dist > 700 && g.dist < 1150 && g.dropsDone === 0,
     say: [
       ['RADIO', '...and it is one year tonight since the deaths on Route 9.'],
       ['RADIO', 'Police believe the young woman survived the initial collision, and may have lived if help had arrived sooner.'],
@@ -27,33 +28,63 @@ export const BEATS = [
   },
   {
     // Someone standing on the verge ahead, in the headlights. Gone before you reach them.
-    id: 'verge-figure', when: (g) => g.dist > 1050,
+    id: 'verge-figure', when: (g) => g.dist > 880 && g.dropsDone === 0 && !g.auto,
     run: (g) => g.vergeFigure(),
   },
+  // (June in the mirror: the first mirror check after KM 109.15; see updateJune in main.js.)
   {
-    id: 'glitch', when: (g) => g.dist > 1750,
+    id: 'glitch', when: (g) => g.dist > 1380 && g.dropsDone === 0 && !g.auto,
     run: (g) => g.clockGlitch(4),
   },
   {
+    id: 'drop1-near', when: (g) => g.km >= 109.78 && g.km < 110.15 && g.dropsDone === 0,
+    say: [['MARGE', "That's Lim's store coming up on your left, hon. He'll be long asleep. Parcel goes through the slot by the shutter."]],
+    hint: "Night 1 · drop 1 of 3 · Lim's Sundry Store · on the left",
+  },
+
+  // ---- Lim's to Ashby House (KM 110.2 to 111.7: about a minute) ----
+  {
+    // Three slow knocks from inside the box, where the parcels are. Marge has seen something
+    // on her board too.
+    id: 'leg2-knock', when: (g) => g.dropsDone === 1 && g.km >= 110.6 && g.km < 110.85 && !g.auto,
+    run: (g) => { g.creep('knock'); g.dread = Math.max(g.dread, 0.6); },
+    say: [['MARGE', "Ray, I've got a door light on your box. On, then off. You latch it at Lim's?"]],
+  },
+  {
     // The radio comes alive on its own, whether it is switched on or not. A woman's voice, no name.
-    id: 'radio-voice', when: (g) => g.dist > 2050,
+    id: 'radio-voice', when: (g) => g.dropsDone === 1 && g.km >= 110.88 && g.km < 111.1 && !g.auto,
     run: (g) => g.staticBurst(),
     say: [['???', '...hello? ...is anyone on Route 9 tonight?'], ['???', "...it's so cold out here."]],
     after: (g) => g.staticBurst(),
   },
   {
-    id: 'good-time', when: (g) => g.dist > 2350,
-    say: [['MARGE', "Hon? Lost you there for a second. Your drop's just past kilometre one-eleven."]],
+    id: 'drop2-near', when: (g) => g.dropsDone === 1 && g.km >= 111.18 && g.km < 111.65,
+    say: [['MARGE', "Hon? Lost you there for a second. Next one's a house set back off the road. Ashby. Path's a bit overgrown, and nobody's answered that door in years, so leave it on the porch."]],
+    hint: 'Night 1 · drop 2 of 3 · Ashby House · on the left, behind the long grass',
+  },
+
+  // ---- Ashby House to the petrol station (KM 111.7 to 113.2) ----
+  {
+    // She is on the verge again.
+    id: 'leg3-figure', when: (g) => g.dropsDone === 2 && g.km >= 112.08 && g.km < 112.3 && !g.auto,
+    run: (g) => g.vergeFigure(),
   },
   {
     // The phone decides you have already arrived somewhere else.
-    id: 'gps-glitch', when: (g) => g.dist > 2650,
+    id: 'gps-glitch', when: (g) => g.dropsDone === 2 && g.km >= 112.38 && g.km < 112.6 && !g.auto,
     run: (g) => g.gpsGlitch(3.5),
   },
   {
-    id: 'drop1-near', when: (g) => g.km >= 111.05 && g.km < 111.35 && g.dropsDone === 0,
-    say: [['MARGE', "That's Lim's store coming up on your left, hon. He'll be long asleep. Parcel goes through the slot by the shutter."]],
-    hint: "Night 1 delivery \u00b7 Lim's Sundry Store \u00b7 on the left",
+    // And the radio again, with the clock stopped at 2:47.
+    id: 'leg3-voice', when: (g) => g.dropsDone === 2 && g.km >= 112.56 && g.km < 112.72 && !g.auto,
+    run: (g) => { g.staticBurst(); g.clockGlitch(2.5); },
+    say: [['???', '...please. ...I can see your lights.']],
+    after: (g) => g.staticBurst(),
+  },
+  {
+    id: 'drop3-near', when: (g) => g.dropsDone === 2 && g.km >= 112.74 && g.km < 113.15,
+    say: [['MARGE', "Last one, hon. Old Calder petrol station on your left, shut since before my time. Drop box by the kiosk door, then you're done."]],
+    hint: 'Night 1 · drop 3 of 3 · Calder Petrol Station · on the left',
   },
 ];
 

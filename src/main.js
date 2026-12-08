@@ -77,6 +77,7 @@ const g = {
     lorry.nav.timer = 0;   // redraw now
   },
   staticBurst() { audio.ready && audio.burst({ freq: 2500, type: 'bandpass', q: 0.6, dur: 1.2, vol: 0.4 }); },
+  creep(kind) { audio.creep(kind); this.lastCreep = kind; this.creepT = Math.max(this.creepT, 14); },
 };
 function placeOnLane(s) {
   const p = roadPoint(s, LANE);
@@ -196,7 +197,7 @@ function updateHud() {
   $('hud-cups').textContent = g.drink >= 0 ? 'Drinking...' : g.cups ? `Coffee ${g.cups}` : 'Coffee empty';
   $('hud-torch').classList.toggle('on', foot.torchOn);
   $('hud-parcel').classList.toggle('on', foot.carrying);
-  $('hud-task').textContent = !g.drop ? 'Parcel' : g.drop.stage === 'out' ? 'Parcel: in the back' : g.drop.stage === 'carrying' ? 'Parcel: to the slot' : 'Delivered';
+  $('hud-task').textContent = !g.drop ? 'Parcel' : g.drop.stage === 'out' ? 'Parcel: in the back' : g.drop.stage === 'carrying' ? `Parcel: to ${g.drop.place.def.dropLabel ?? 'the slot'}` : 'Delivered';
 }
 // Top left: tonight's deliveries in order, the one in hand broken into steps, and a fatigue bar.
 // Places come from PLACES, so a new delivery shows up here by itself. A place may name where its
@@ -673,11 +674,22 @@ function backInCab() {
     g.dropsDone = d.place.def.drop;
     g.auto = null;   // the lorry is his again
     g.dread = Math.max(g.dread, 0.5);
-    subs.hint(`Night ${d.place.def.night} delivery done. Pull out and drive on. More nights come in a later build.`, 9);
-    if (g.radioStatic) subs.say('MARGE', "Got your scan, hon. That's tonight's one done. ...Lot of static on your end. You leave that radio on?");
-    else subs.say('MARGE', "Got your scan, hon. That's your one for tonight.");
+    const def = d.place.def, last = def.drop >= DROPS_PER_NIGHT, next = PLACES.find((p) => p.night === def.night && p.drop === def.drop + 1);
+    subs.hint(last ? `Night ${def.night} deliveries done. Pull out and drive on. More nights come in a later build.`
+      : `Drop ${def.drop} of ${DROPS_PER_NIGHT} done. Pull out and drive on: ${next ? next.name + `, KM ${next.km.toFixed(1)}` : 'the next one'}.`, 9);
+    for (const line of DONE_LINES[def.drop - 1]?.(g, d) ?? ["Got your scan, hon."]) subs.say('MARGE', line);
+    const extra = d.place.doneLine?.(g);
+    if (extra) subs.say('MARGE', extra);
   } else subs.hint(`The parcel for ${d.place.def.name} is still in the back.`, 6);
 }
+
+// What Marge says as each of the night's scans comes in.
+const DONE_LINES = [
+  (g) => [g.radioStatic ? "Got your scan, hon. One down. ...Lot of static on your end. You leave that radio on?" : "Got your scan, hon. One down, two to go.",
+    "Next is the Ashby house, a kilometre and a half on."],
+  () => ["Got your scan, hon. ...Huh. Says here somebody signed for it. Machine's playing up again.", "One more: the old Calder petrol station, a kilometre and a half on."],
+  () => ["Got your scan, hon. That's all three. Go easy on the way back."],
+];
 
 // The world carrying on around a lorry that is standing with its engine running.
 function worldIdle(dt, at, fx = 0, fz = -1) {
@@ -701,7 +713,9 @@ function footTargets() {
   const d = g.drop, list = [];
   const at = (local, obj) => obj.localToWorld(v1.copy(local)).clone();
   if (d.stage === 'out') list.push({ p: at(new THREE.Vector3(0, 0, 11.4), lorry.group), reach: 2.0, label: 'Take parcel', use: takeParcel });
-  if (d.stage === 'carrying') list.push({ p: at(d.place.slot, d.place.local), reach: 1.9, label: 'Scan & deliver', use: deliver });
+  if (d.stage === 'carrying') list.push({ p: at(d.place.slot, d.place.local), reach: 1.9, label: d.place.targetLabel ?? 'Scan & deliver', use: deliver });
+  // Anything else the place has to offer just now (a telephone that is ringing).
+  for (const t of d.place.targets?.(d) ?? []) list.push({ p: at(t.local, d.place.local), reach: t.reach, label: t.label, use: () => t.use(footCtx) });
   list.push({ p: at(new THREE.Vector3(1.3, 0, 0.1), lorry.group), reach: 1.7, label: 'Get in', use: getIn });
   return list;
 }
@@ -709,16 +723,17 @@ function takeParcel() {
   g.drop.stage = 'carrying';
   foot.setCarrying(true);
   audio.door(); audio.rustle();
-  subs.hint(`Parcel for ${g.drop.place.def.name}. Slot by the shutter.`, 6);
+  subs.hint(`Parcel for ${g.drop.place.def.name}. ${g.drop.place.dropHint ?? 'Slot by the shutter.'}`, 6);
 }
 function deliver() {
   const d = g.drop, def = d.place.def;
   d.stage = 'back'; d.steps = 0; d.refYaw = foot.yaw;
   foot.setCarrying(false);
   audio.rustle(); audio.beep();
-  $('scan-text').innerHTML = `<b>Delivered</b>\n${clockText()} AM\n${def.name}\nNight ${def.night} \u00b7 ${DROPS_PER_NIGHT}/${DROPS_PER_NIGHT}`;
+  $('scan-text').innerHTML = `<b>Delivered</b>\n${clockText()} AM\n${def.name}\nNight ${def.night} \u00b7 ${def.drop}/${DROPS_PER_NIGHT}`;
   $('scanner').hidden = false;
   g.scanT = 5;
+  d.place.onDeliver?.(footCtx);
 }
 
 function stepFoot(dt) {
@@ -738,20 +753,27 @@ function stepFoot(dt) {
 
   // The walk back. Something keeps pace, a step behind, and stops when he stops. If he turns
   // to look there is nothing there, and for a while no sound either.
-  if (d.stage === 'back') {
+  if (d.stage === 'back' && d.place.follow !== false) {
     const turn = Math.atan2(Math.sin(foot.yaw - d.refYaw), Math.cos(foot.yaw - d.refYaw));
     if (d.steps < 3) d.refYaw = foot.yaw;   // (turning away from the slot to set off does not count)
     else if (Math.abs(turn) > 1.5) { d.quietT = 4; d.refYaw = foot.yaw; d.echo.length = 0; g.dread = Math.max(g.dread, 0.7); }
     else d.refYaw += turn * Math.min(1, dt * 0.5);
     d.quietT = Math.max(0, d.quietT - dt);
-    while (d.echo.length && d.echo[0].t <= g.time) { const e = d.echo.shift(); audio.step(e.vol, 0.8, e.gravel); }
+    while (d.echo.length && d.echo[0].t <= g.time) { const e = d.echo.shift(); stepSound(e.ground, e.vol, 0.8, e.gravel); }
     // By the time he reaches the cab, the radio is on. He left it off.
     const cab = lorry.group.localToWorld(v1.set(1.3, 0, 0.1));
-    if (!d.radioOn && d.steps > 3 && Math.hypot(cab.x - foot.pos.x, cab.z - foot.pos.z) < 9) {
+    if (!d.radioOn && d.place.def.drop === 1 && d.steps > 3 && Math.hypot(cab.x - foot.pos.x, cab.z - foot.pos.z) < 9) {
       d.radioOn = true;
       g.radio = true; g.radioStatic = true;
       lorry.setRadioLight(true);
     }
+  }
+
+  // Whatever this place does while he is walking about it (see the builders' tick()).
+  if (d.place.tick) {
+    d.place.toLocal(v1.copy(foot.pos));
+    footCtx.dt = dt; footCtx.d = d; footCtx.lx = v1.x; footCtx.lz = v1.z;
+    d.place.tick(footCtx);
   }
 
   // Cold rain wakes him up a little: fatigue still climbs, but slowly. No microsleeps on his feet.
@@ -781,8 +803,33 @@ foot.onStep = () => {
   const d = g.drop;
   if (!d) return;
   const gravel = lateralOf(foot.pos.x, foot.pos.z) < -4.4;
-  audio.step(0.3, 0.95 + Math.random() * 0.1, gravel);
-  if (d.stage === 'back' && ++d.steps > 2 && d.quietT <= 0) d.echo.push({ t: g.time + 0.34, gravel, vol: Math.min(0.26, 0.07 * (d.steps - 2)) });
+  const ground = d.place.ground ? (d.place.toLocal(v1.copy(foot.pos)), d.place.ground(v1.x, v1.z)) : null;
+  stepSound(ground, 0.3, 0.95 + Math.random() * 0.1, gravel);
+  if (d.stage === 'back' && d.place.follow !== false && ++d.steps > 2 && d.quietT <= 0) d.echo.push({ t: g.time + 0.34, gravel, ground, vol: Math.min(0.26, 0.07 * (d.steps - 2)) });
+};
+// A footfall on whatever is underfoot: tarmac or gravel by default; a place may say otherwise.
+function stepSound(ground, vol, pitch, gravel) {
+  if (ground === 'grass' || ground === 'path') {
+    audio.step(vol * 0.55, pitch * 0.8, false);
+    audio.grass(vol * (ground === 'grass' ? 1.5 : 0.7), 0, pitch);
+  } else if (ground === 'boards') audio.boards(vol);
+  else audio.step(vol, pitch, gravel && ground !== 'concrete');
+}
+// What a place's tick() is handed: the game, the walker, sound and subtitles, where he is in
+// the place's own frame (lx, lz), and two questions it can ask about a point in that frame.
+const v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
+const footCtx = {
+  g, foot, audio, subs, dt: 0, d: null, lx: 0, lz: 0,
+  // How far away it is, and where it lies from left (-1) to right (1) of the way he faces.
+  hear(local) {
+    const w = this.d.place.toWorld(v3.copy(local)), dx = w.x - foot.pos.x, dz = w.z - foot.pos.z, dist = Math.hypot(dx, dz) || 1;
+    return { dist, pan: (dx * Math.cos(foot.yaw) - dz * Math.sin(foot.yaw)) / dist };
+  },
+  // Is it near the middle of his view?
+  sees(local, cos = 0.8) {
+    const w = this.d.place.toWorld(v3.copy(local)).sub(foot.rig.position).normalize();
+    return w.dot(foot.camera.getWorldDirection(v4)) > cos;
+  },
 };
 
 // The phone's sat-nav: where the lorry is, and the night's delivery if it is still to do.
@@ -842,10 +889,10 @@ function updateCreeps(dt) {
   g.dread = Math.max(g.dread, 0.35);
 }
 
-// June appears in a mirror once, the first time Ray checks one after KM 109.55, then is gone.
+// June appears in a mirror once, the first time Ray checks one after KM 109.15, then is gone.
 const JUNE_BEHIND = 12, JUNE_SIDE = 2.4;
 function updateJune(dt) {
-  if (g.juneT === -1 && g.km > 109.55) {
+  if (g.juneT === -1 && g.km > 109.15) {
     const lookingRight = g.look.yaw < -0.5, lookingLeft = g.look.yaw > 0.8;
     if (lookingRight || lookingLeft) {
       // Close behind, just off the side of the box body, so she fills the mirror Ray is checking.
@@ -968,8 +1015,8 @@ requestAnimationFrame(frame);
 function toDrop(n = 1, before = 260) {
   const def = PLACES.find((p) => p.drop === n);
   placeOnLane(def.s - before);
-  g.speed = 16; g.history.length = 0;
-  for (const b of BEATS) if (!b.id.startsWith('drop')) g.done.add(b.id);   // skip the earlier chatter
+  g.speed = 16; g.history.length = 0; g.dropsDone = n - 1; g.auto = null;
+  for (const b of BEATS) if (!b.id.startsWith('drop') || +b.id[4] < n) g.done.add(b.id);   // skip the earlier chatter
   return def;
 }
 window.__game = { g, keys, start, lorry, pixel, applyPalette, scene, THREE, traffic, placeOnLane, interact, updateLook, places, foot, audio, toDrop, PLACES, footTargets, getOut, getIn, lateralOf, roadPoint, roadYaw };

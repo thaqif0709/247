@@ -20,6 +20,7 @@ export class OnFoot {
     this.torchOn = true;
     this.carrying = false;
     this.onStep = null;       // called with the step count at each footfall
+    this.drag = 1;            // below 1 when something slows him (long grass)
 
     this.rig = new THREE.Object3D();
     this.rig.rotation.order = 'YXZ';
@@ -122,6 +123,7 @@ export class OnFoot {
   enter(x, z, yaw) {
     this.pos.set(x, 0, z);
     this.yaw = yaw; this.pitch = 0; this.speed = 0;
+    this.drag = 1;
     this.active = true;
     this.rig.visible = true;
     this.place();
@@ -146,7 +148,7 @@ export class OnFoot {
   update(dt, keys, solids, bounds) {
     const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
     const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-    const want = f || r ? WALK * (f < 0 ? 0.7 : 1) * (this.carrying ? 0.9 : 1) : 0;
+    const want = f || r ? WALK * (f < 0 ? 0.7 : 1) * (this.carrying ? 0.9 : 1) * this.drag : 0;
     this.speed += (want - this.speed) * Math.min(1, dt * 9);
     if (f || r) {
       const l = Math.hypot(f, r);
