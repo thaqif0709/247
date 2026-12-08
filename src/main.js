@@ -198,6 +198,40 @@ function updateHud() {
   $('hud-parcel').classList.toggle('on', foot.carrying);
   $('hud-task').textContent = !g.drop ? 'Parcel' : g.drop.stage === 'out' ? 'Parcel: in the back' : g.drop.stage === 'carrying' ? 'Parcel: to the slot' : 'Delivered';
 }
+// Top left: tonight's deliveries in order, the one in hand broken into steps, and a fatigue bar.
+// Places come from PLACES, so a new delivery shows up here by itself. A place may name where its
+// parcel goes with `dropLabel` (default "the slot").
+const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+let tasksKey = '', fatigueShown = -1;
+function updateTasks() {
+  const tonight = PLACES.filter((p) => p.night === 1).sort((a, b) => a.drop - b.drop);
+  const stage = g.drop?.place?.def && g.dropsDone < g.drop.place.def.drop ? g.drop.stage : null;
+  const key = [$('start').hidden, g.dropsDone, stage, tonight.length].join();
+  if (key !== tasksKey) {
+    tasksKey = key;
+    $('tasks').hidden = !$('start').hidden;
+    const items = tonight.map((p) => {
+      const done = g.dropsDone >= p.drop, now = !done && tonight.find((q) => g.dropsDone < q.drop) === p;
+      let html = `<li class="${done ? 'done' : now ? 'now' : ''}"><span>${esc(p.name)}</span><i>KM ${p.km.toFixed(1)}</i></li>`;
+      if (now && stage) {
+        const steps = [['out', 'Take the parcel from the back'], ['carrying', `Deliver it to ${esc(p.dropLabel ?? 'the slot')}`], ['back', 'Back to the lorry']];
+        const at = steps.findIndex(([s]) => s === stage);
+        html += steps.map(([, text], i) => `<li class="step${i === at ? ' now' : ''}"${i < at ? ' style="opacity:.35;text-decoration:line-through"' : ''}><span>${text}</span></li>`).join('');
+      }
+      return html;
+    });
+    if (tonight.length && g.dropsDone >= tonight[tonight.length - 1].drop) items.push('<li class="now"><span>Drive on. Do not stop.</span><i></i></li>');
+    $('tasks-list').innerHTML = items.join('');
+  }
+  // Fatigue: pale while awake, amber once he starts drifting, red and flickering near sleep.
+  const f = Math.round(g.fatigue * 100);
+  if (f !== fatigueShown) {
+    fatigueShown = f;
+    $('fatigue-fill').style.width = `${f}%`;
+    $('fatigue').className = g.fatigue > 0.8 ? 'drowsy' : g.fatigue > 0.45 ? 'tired' : '';
+  }
+}
+
 function drinkCoffee() {
   if (g.drink >= 0 || lorry.handsBusy) return;
   if (g.cups <= 0) { subs.hint('The thermos is empty.'); return; }
@@ -921,6 +955,7 @@ function frame(now) {
     lorry.drawDashboard(dt, { kmh: 43, clock: '1:12', km: g.km });
   }
   updateHud();
+  updateTasks();
   $('debug').textContent = `km/h ${(g.speed * 3.6).toFixed(0)}  km ${g.km.toFixed(2)}  lane ${g.lat.toFixed(2)}  fatigue ${g.fatigue.toFixed(2)}  cups ${g.cups}  look ${g.look.yaw.toFixed(2)}  chunks ${road.chunks.size}`;
   render();
   requestAnimationFrame(frame);
