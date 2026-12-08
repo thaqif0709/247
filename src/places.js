@@ -1,5 +1,6 @@
-// Delivery places: set pieces beside Route 9, one for each night's drop. The road is the same
-// every night; the place the parcel goes to is not.
+// Delivery places: set pieces beside Route 9, one for each of a night's drops. The road is the
+// same every night; the places the parcels go to are not. Lim's is built here; the others have
+// a file each (house.js, station.js) and share the tools in placekit.js.
 //
 // A place sits on the left verge at a fixed kilometre (traffic keeps left). It is described in
 // two frames:
@@ -10,41 +11,12 @@
 import * as THREE from 'three';
 import { roadPoint, roadYaw, addClearZone, START_KM, KM, ROAD_HALF } from './road.js';
 import { Batch } from './batch.js';
+import { seeded, texture, ribbon } from './placekit.js';
+import { buildAshbyHouse } from './house.js';
+import { buildCalderStation } from './station.js';
 
 const BUILD_AHEAD = 420;    // metres before a place at which it is built
 const KEEP_BEHIND = 260;    // metres past it at which it is thrown away
-
-function seeded(seed) {
-  return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-}
-function texture(w, h, draw) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.NearestFilter;
-  return t;
-}
-// A flat ribbon that follows the road between s0 and s1, from d0 to d1 metres off the centre line.
-function ribbon(s0, s1, d0, d1, y, step = 3) {
-  const n = Math.ceil((s1 - s0) / step), pos = [], uv = [], idx = [];
-  const a = {}, b = {};
-  for (let i = 0; i <= n; i++) {
-    const s = s0 + ((s1 - s0) * i) / n;
-    const far = typeof d0 === 'function' ? d0(s) : d0;   // (the far edge may vary along the road)
-    roadPoint(s, far, a); roadPoint(s, d1, b);
-    pos.push(a.x, y, a.z, b.x, y, b.z);
-    uv.push(far / 4, s / 4, d1 / 4, s / 4);
-  }
-  for (let i = 0; i < n; i++) { const p = i * 2; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
 
 // ---- Night 1: Lim's Sundry Store ------------------------------------------------------------
 // A single-storey sundry shop on its own by the road. Shutter down, one tube light over the
@@ -557,23 +529,44 @@ function buildLimsStore(place) {
 
 // ---- The list ------------------------------------------------------------------------------
 
+// Each entry: which night and which drop of that night it is, its name and kilometre, the
+// half-length of its pull-in along the road, how far back a lorry may go (`depth`), where the
+// parcel goes in a few words (`dropLabel`, for the task list), and its builder. `plot`, if
+// given, is the ground kept clear of the roadside planting, as [metres before, metres after,
+// d0]; otherwise it is the pull-in's length by `depth`.
 export const PLACES = [
   {
     id: 'lims-store', night: 1, drop: 1, name: "Lim's Sundry Store", km: 111.4,
     half: 26,            // half the length of the forecourt along the road
     depth: 32,           // how far the plot runs back from the centre line
+    dropLabel: 'the slot',
     build: buildLimsStore,
   },
+  {
+    // A house a long way back behind a field of uncut grass. The lorry stands on the verge.
+    id: 'ashby-house', night: 1, drop: 2, name: 'Ashby House', km: 112.9,
+    half: 26, depth: 14, vergeDepth: 12.6,
+    plot: [24, 16, -50],
+    dropLabel: 'the porch',
+    build: buildAshbyHouse,
+  },
+  {
+    id: 'calder-station', night: 1, drop: 3, name: 'Calder Petrol Station', km: 114.4,
+    half: 26, depth: 34,
+    dropLabel: 'the drop box',
+    build: buildCalderStation,
+  },
 ];
-export const DROPS_PER_NIGHT = 1;   // each night has exactly one delivery
+export const DROPS_PER_NIGHT = 3;   // each night has three deliveries, in order
 
 for (const def of PLACES) {
   def.s = (def.km - START_KM) * KM;
   // Nothing grows on the plot, and the council never put a streetlight near it.
-  addClearZone({ s0: def.s - def.half - 6, s1: def.s + def.half + 6, d0: -def.depth, d1: -ROAD_HALF, lampMargin: 150 });
+  const [before, after, d0] = def.plot ?? [def.half + 6, def.half + 6, -def.depth];
+  addClearZone({ s0: def.s - before, s1: def.s + after, d0, d1: -ROAD_HALF, lampMargin: 150 });
   // The soft verge either side of it: a strip where a lorry can come off the road without harm.
   def.verge = { s0: def.s - def.half - 70, s1: def.s + def.half + 34 };
-  addClearZone({ s0: def.verge.s0 - 4, s1: def.verge.s1 + 4, d0: -15, d1: -ROAD_HALF });
+  addClearZone({ s0: def.verge.s0 - 4, s1: def.verge.s1 + 4, d0: -(def.vergeDepth ?? 15), d1: -ROAD_HALF });
 }
 
 export class Places {

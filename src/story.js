@@ -4,7 +4,7 @@
 export const BEATS = [
   {
     id: 'intro', when: (g) => g.time > 3,
-    say: [['MARGE', "Evening, hon. Route 9 tonight. Just the one delivery on the manifest. Roads are slick, so take it slow."]],
+    say: [['MARGE', "Evening, hon. Route 9 tonight. Three drops on the manifest, all on the left. Roads are slick, so take it slow."]],
   },
   {
     id: 'coffee', when: (g) => g.dist > 250,
@@ -43,7 +43,7 @@ export const BEATS = [
   },
   {
     id: 'good-time', when: (g) => g.dist > 2350,
-    say: [['MARGE', "Hon? Lost you there for a second. Your drop's just past kilometre one-eleven."]],
+    say: [['MARGE', "Hon? Lost you there for a second. Your first drop's just past kilometre one-eleven."]],
   },
   {
     // The phone decides you have already arrived somewhere else.
@@ -53,7 +53,39 @@ export const BEATS = [
   {
     id: 'drop1-near', when: (g) => g.km >= 111.05 && g.km < 111.35 && g.dropsDone === 0,
     say: [['MARGE', "That's Lim's store coming up on your left, hon. He'll be long asleep. Parcel goes through the slot by the shutter."]],
-    hint: "Night 1 delivery \u00b7 Lim's Sundry Store \u00b7 on the left",
+    hint: "Night 1 \u00b7 drop 1 of 3 \u00b7 Lim's Sundry Store \u00b7 on the left",
+  },
+
+  // ---- Lim's to Ashby House (KM 111.4 to 112.9: about a minute) ----
+  {
+    // Half way: three slow knocks from inside the box, where the parcels are. Marge has seen
+    // something on her board too.
+    id: 'leg2-knock', when: (g) => g.dropsDone === 1 && g.km >= 112.02 && g.km < 112.4 && !g.auto,
+    run: (g) => { g.creep('knock'); g.dread = Math.max(g.dread, 0.6); },
+    say: [['MARGE', "Ray, I've got a door light on your box. On, then off. You latch it properly at Lim's?"]],
+  },
+  {
+    id: 'drop2-near', when: (g) => g.dropsDone === 1 && g.km >= 112.45 && g.km < 112.85,
+    say: [['MARGE', "Next one's a house set back off the road, hon. Ashby. Path's a bit overgrown. Nobody's answered that door in years, so leave it on the porch."]],
+    hint: 'Night 1 \u00b7 drop 2 of 3 \u00b7 Ashby House \u00b7 on the left, behind the long grass',
+  },
+
+  // ---- Ashby House to the petrol station (KM 112.9 to 114.4) ----
+  {
+    // She is on the verge again. Nearer the road this time.
+    id: 'leg3-figure', when: (g) => g.dropsDone === 2 && g.km >= 113.3 && g.km < 113.7 && !g.auto,
+    run: (g) => g.vergeFigure(),
+  },
+  {
+    id: 'leg3-voice', when: (g) => g.dropsDone === 2 && g.km >= 113.62 && g.km < 113.95 && !g.auto,
+    run: (g) => { g.staticBurst(); g.clockGlitch(2.5); },
+    say: [['???', '...please. ...I can see your lights.']],
+    after: (g) => g.staticBurst(),
+  },
+  {
+    id: 'drop3-near', when: (g) => g.dropsDone === 2 && g.km >= 113.95 && g.km < 114.35,
+    say: [['MARGE', "Last one, hon. Old Calder petrol station on your left, shut since before my time. There's a drop box by the kiosk door. Then you're done."]],
+    hint: 'Night 1 \u00b7 drop 3 of 3 \u00b7 Calder Petrol Station \u00b7 on the left',
   },
 ];
 

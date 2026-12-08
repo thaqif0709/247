@@ -1,0 +1,511 @@
+// Night 1, second drop: Ashby House. A derelict timber house set back from the road behind a
+// field of grass nobody has cut in years. The lorry stops on the verge; the parcel is walked
+// up a trodden path to the porch.
+//
+// Everything is in the place's local frame (see places.js): the road runs along z at x = 0,
+// the verge is at negative x, and the house front faces +x.
+import * as THREE from 'three';
+import { ROAD_HALF } from './road.js';
+import { Batch } from './batch.js';
+import { seeded, texture, ribbon, smooth, kit, haloTexture, glowSprite, limbGeo } from './placekit.js';
+
+const HF = -38;                    // local x of the front wall
+const PORCH = HF + 2.4;            // the porch's front edge
+const FENCE = -12.3;               // the picket fence along the back of the verge
+const PATH = { x0: -10.6, x1: PORCH + 0.2, z0: 9.5, z1: 1.2 };
+const FIELD = { x0: HF - 9, x1: FENCE + 0.5, z0: -13.5, z1: 21.5 };
+
+// The trodden path: where it is (z) at a given x.
+export function pathZ(x) {
+  const t = Math.min(1, Math.max(0, (PATH.x0 - x) / (PATH.x0 - PATH.x1)));
+  return PATH.z0 + (PATH.z1 - PATH.z0) * t + 1.5 * Math.sin(t * Math.PI * 2);
+}
+
+// ---- Tall grass ------------------------------------------------------------------------------
+// One instanced tuft of long blades. It sways in the wind, and parts round anything that pushes
+// through it: `push` holds two such things, each (x, z, radius, strength) in world coordinates.
+function tallGrass(spots, rnd) {
+  const pos = [], col = [], c = new THREE.Color();
+  const tri = (a, b, d, ca, cb, cd) => {
+    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, d.x, d.y, d.z);
+    for (const k of [ca, cb, cd]) { c.set(k); col.push(c.r, c.g, c.b); }
+  };
+  const ROOT = 0x161c0c, MID = 0x4a5226, TIP = 0xa39f72;
+  const BLADES = 9;
+  for (let i = 0; i < BLADES; i++) {
+    const a = (i / BLADES) * 6.28 + rnd(), cs = Math.cos(a), sn = Math.sin(a);
+    const h = 1.5 * (0.62 + rnd() * 0.38), out = 0.36 * (0.3 + rnd() * 0.7), w = 0.05 + rnd() * 0.035;
+    const at = (r, y, k) => [new THREE.Vector3(cs * r - sn * w * k, y, sn * r + cs * w * k), new THREE.Vector3(cs * r + sn * w * k, y, sn * r - cs * w * k)];
+    const [b0, b1] = at(0.07, 0, 1), [m0, m1] = at(0.07 + out * 0.4, h * 0.58, 0.8);
+    const top = new THREE.Vector3(cs * (0.07 + out), h, sn * (0.07 + out));
+    tri(b0, b1, m1, ROOT, ROOT, MID); tri(b0, m1, m0, ROOT, MID, MID); tri(m0, m1, top, MID, MID, TIP);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const wind = { value: 0 };
+  const push = [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)];
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWind = wind;
+    shader.uniforms.uPush = { value: push };
+    shader.vertexShader = 'uniform float uWind;\nuniform vec4 uPush[2];\n' + shader.vertexShader.replace('#include <project_vertex>', `
+      vec4 gw = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        gw = instanceMatrix * gw;
+        vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      #else
+        vec3 root = modelMatrix[3].xyz;
+      #endif
+      gw = modelMatrix * gw;
+      float hh = max(gw.y, 0.0), bend = hh * hh;
+      // Wind and rain: the tops move, the roots stay put; gusts travel across the field.
+      float ph = root.x * 0.31 + root.z * 0.23;
+      float gust = 0.55 + 0.45 * sin(uWind * 0.6 + ph * 0.15);
+      gw.x += (sin(uWind * 1.9 + ph) * 0.075 + sin(uWind * 5.3 + ph * 2.3) * 0.02) * bend * gust;
+      gw.z += cos(uWind * 1.4 + ph * 1.7) * 0.05 * bend * gust;
+      // Pushed aside, and down, by whatever is wading through.
+      for (int i = 0; i < 2; i++) {
+        vec2 away = root.xz - uPush[i].xy;
+        float dist = length(away);
+        float k = uPush[i].w * (1.0 - smoothstep(uPush[i].z * 0.3, uPush[i].z, dist));
+        gw.xz += (away / max(dist, 0.05)) * k * hh * 0.6;
+        gw.y -= k * hh * 0.35;
+      }
+      vec4 mvPosition = viewMatrix * gw;
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
+  const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
+  const dummy = new THREE.Object3D(), tint = new THREE.Color();
+  spots.forEach(([x, z, sc, sy], i) => {
+    dummy.position.set(x, -0.03, z);
+    dummy.rotation.set(0, rnd() * 6.28, 0);
+    dummy.scale.set(sc, sc * sy, sc);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    mesh.setColorAt(i, tint.setScalar(0.7 + rnd() * 0.6));
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.instanceColor.needsUpdate = true;
+  mesh.layers.set(1);          // not drawn in the mirrors (as for the rest of the greenery)
+  mesh.renderOrder = 2;
+  mesh.frustumCulled = false;  // (the shader moves it; it is one field, and it is only built when near)
+  return { mesh, wind, push };
+}
+
+export function buildAshbyHouse(place) {
+  const local = new THREE.Group();
+  const { colliders, mat, box, solid, picture } = kit(local);
+  const rnd = seeded(113);
+  const b = new Batch();
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+  // ---- The verge: a strip of mud and gravel where a lorry can stand ----
+  const mudTex = texture(64, 64, (g) => {
+    g.fillStyle = '#3a3428'; g.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 520; i++) { const v = 36 + rnd() * 60; g.fillStyle = `rgb(${v},${v * 0.9},${v * 0.72})`; g.fillRect(rnd() * 64, rnd() * 64, 1 + rnd() * 2, 1 + rnd() * 2); }
+    for (let i = 0; i < 10; i++) { g.fillStyle = 'rgba(12,14,12,0.5)'; g.fillRect(rnd() * 64, rnd() * 64, 4 + rnd() * 10, 2 + rnd() * 3); }   // standing water in the ruts
+  });
+  mudTex.wrapS = mudTex.wrapT = THREE.RepeatWrapping;
+  const { verge } = place, { s0, s1 } = place.zone;
+  const depth = (s) => -ROAD_HALF - 7.4 * smooth(s, verge.s0, s0 - 4) * (1 - smooth(s, s1 + 2, verge.s1));
+  place.group.add(new THREE.Mesh(ribbon(verge.s0, verge.s1, depth, -ROAD_HALF + 0.3, -0.012, 2), mat(0x8a8474, { map: mudTex, roughness: 1 })));
+
+  // ---- The path, and the field it crosses ----
+  const strawTex = texture(32, 32, (g) => {
+    g.fillStyle = '#4c4630'; g.fillRect(0, 0, 32, 32);
+    for (let i = 0; i < 240; i++) { const v = 60 + rnd() * 70; g.fillStyle = `rgb(${v},${v * 0.92},${v * 0.6})`; g.fillRect(rnd() * 32, rnd() * 32, 1 + rnd() * 4, 1); }
+    for (let i = 0; i < 30; i++) { g.fillStyle = 'rgba(20,18,12,0.6)'; g.fillRect(rnd() * 32, rnd() * 32, 2, 2); }
+  });
+  strawTex.wrapS = strawTex.wrapT = THREE.RepeatWrapping;
+  {
+    const pos = [], uv = [], idx = [], N = 40;
+    for (let i = 0; i <= N; i++) {
+      const x = PATH.x0 + 1.2 + ((PATH.x1 - PATH.x0 - 1.2) * i) / N, z = pathZ(x), w = 0.55 + 0.12 * Math.sin(i * 1.7);
+      pos.push(x, 0.0, z - w, x, 0.0, z + w);
+      uv.push(0, i * 0.6, 1, i * 0.6);
+    }
+    for (let i = 0; i < N; i++) { const p = i * 2; idx.push(p, p + 2, p + 1, p + 1, p + 2, p + 3); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    local.add(new THREE.Mesh(geo, mat(0xa8a080, { map: strawTex, roughness: 1, side: THREE.DoubleSide })));
+  }
+  // Tufts on a jittered grid: left off the path, the porch and the house, thinner far from
+  // the path where the torch never properly reaches.
+  const spots = [];
+  const STEP = 0.56;
+  for (let x = FIELD.x0; x < FIELD.x1; x += STEP) for (let z = FIELD.z0; z < FIELD.z1; z += STEP) {
+    const px = x + (rnd() - 0.5) * STEP, pz = z + (rnd() - 0.5) * STEP, keep = rnd(), sc = 0.85 + rnd() * 0.45, sy = 0.78 + rnd() * 0.42;
+    const off = Math.abs(pz - pathZ(px));
+    if (px > PATH.x1 - 0.3 && off < 0.78) continue;                              // the path
+    if (px < PORCH + 0.25 && px > HF - 8.3 && Math.abs(pz) < 5.3) continue;      // the house and its porch
+    if (px < HF + 0.1 && Math.abs(pz) < 4.4) continue;
+    if (off > 6 && keep < 0.45) continue;
+    if (px < HF - 0.5 && keep < 0.6) continue;                                   // beside and behind the house
+    spots.push([px, pz, sc, off < 1.15 ? sy * 0.55 : sy]);                       // beaten down at the path's edges
+  }
+  const grass = tallGrass(spots, rnd);
+  local.add(grass.mesh);
+
+  // ---- The picket fence along the verge, and the gate that no longer shuts ----
+  const paint = mat(0xa39f90), paintDark = mat(0x6e6a5e), wood = mat(0x3a3128), woodGrey = mat(0x56524a);
+  const rust = mat(0x6a3c22, { roughness: 0.85 }), black = mat(0x050607, { roughness: 0.35 });
+  const gateZ = pathZ(FENCE), GATE = [gateZ - 0.85, gateZ + 0.85];
+  for (let z = FIELD.z0; z < FIELD.z1; z += 0.24) {
+    if (z > GATE[0] && z < GATE[1]) continue;
+    const gone = rnd() < 0.16, h = 0.85 + rnd() * 0.25, lean = (rnd() - 0.5) * (rnd() < 0.2 ? 0.7 : 0.12);
+    if (gone) continue;
+    b.box(0.025, h, 0.09, rnd() < 0.7 ? paint : paintDark, FENCE + (rnd() - 0.5) * 0.03, h / 2 - 0.02, z, [lean, 0, (rnd() - 0.5) * 0.1]);
+  }
+  for (const [za, zb] of [[FIELD.z0, GATE[0]], [GATE[1], FIELD.z1]]) {
+    for (const y of [0.3, 0.72]) b.box(0.04, 0.07, zb - za, woodGrey, FENCE - 0.03, y, (za + zb) / 2, [0, 0, 0]);
+    for (let z = za; z <= zb + 0.01; z += (zb - za) / Math.round((zb - za) / 2.6)) b.box(0.1, 1.05, 0.1, woodGrey, FENCE - 0.05, 0.5, z);
+    solid(FENCE - 0.12, FENCE + 0.06, za, zb);
+  }
+  {   // the gate, hanging open on one hinge into the field
+    const M = new THREE.Matrix4().makeTranslation(FENCE - 0.05, 0, GATE[1]).multiply(new THREE.Matrix4().makeRotationY(-1.15)).multiply(new THREE.Matrix4().makeRotationX(-0.09));
+    const part = (w, h, d, m, x, y, z) => b.add(new THREE.BoxGeometry(w, h, d).translate(x, y, z).applyMatrix4(M), m);
+    for (let i = 0; i < 6; i++) part(0.025, 0.95 - (i % 2) * 0.08, 0.09, paint, 0, 0.5, -0.14 - i * 0.24);
+    for (const y of [0.3, 0.75]) part(0.04, 0.06, 1.5, woodGrey, -0.03, y, -0.75);
+  }
+  // The letterbox by the gate: the one thing out here with a name on it.
+  {
+    const mx = FENCE + 0.75, mz = GATE[1] + 0.75;
+    b.box(0.09, 1.15, 0.09, woodGrey, mx, 0.55, mz, [0.06, 0, -0.08]);
+    b.box(0.5, 0.24, 0.2, rust, mx + 0.03, 1.2, mz, [0, 0.12, -0.05]);
+    b.add(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), rust, mx + 0.03, 1.31, mz, [0, 0.12, -0.05]);
+    b.box(0.02, 0.2, 0.03, mat(0x8a2a20), mx + 0.2, 1.42, mz + 0.12);                    // the flag, up
+    b.box(0.02, 0.05, 0.09, mat(0x8a2a20), mx + 0.2, 1.5, mz + 0.15);
+    const name = texture(48, 14, (g, w, h) => {
+      g.fillStyle = '#7a4a2a'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#d8d0b4'; g.font = 'bold 11px monospace'; g.textAlign = 'center'; g.fillText('ASHBY', w / 2, 11);
+      for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(106,60,34,0.7)'; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1); }
+    });
+    picture(0.4, 0.12, name, mx + 0.29, 1.2, mz + 0.03, Math.PI / 2 + 0.12, 0x2a2a2a);
+    solid(mx - 0.1, mx + 0.3, mz - 0.14, mz + 0.14);
+  }
+
+  // ---- The house ----
+  const W = 10, D = 8, H = 5.4, RISE = 2.3;
+  const boards = texture(64, 64, (g, w, h) => {
+    g.fillStyle = '#4a463e'; g.fillRect(0, 0, w, h);                              // bare grey weatherboard
+    // What paint is left: big flakes of it, more under the eaves than at the foot.
+    for (let i = 0; i < 150; i++) {
+      const y = Math.pow(rnd(), 1.5) * h, x = rnd() * w, v = 150 + rnd() * 50;
+      g.fillStyle = `rgba(${v},${v - 6},${v - 28},${0.55 + rnd() * 0.45})`;
+      g.fillRect(x, Math.floor(y / 8) * 8 + 1, 3 + rnd() * 12, 6);
+    }
+    for (let y = 0; y < h; y += 8) { g.fillStyle = '#17150f'; g.fillRect(0, y, w, 1); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, y + 1, w, 1); }   // the lap of each board
+    for (let i = 0; i < 14; i++) { g.fillStyle = 'rgba(24,26,16,0.45)'; g.fillRect(rnd() * w, h * 0.45 + rnd() * h * 0.3, 2 + rnd() * 3, h * 0.5); }      // damp and moss, rising
+    for (let i = 0; i < 8; i++) { g.fillStyle = '#0c0b08'; g.fillRect(rnd() * w, Math.floor(rnd() * 8) * 8, 5 + rnd() * 9, 8); }                           // boards gone
+  });
+  boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
+  boards.repeat.set(2.5, 2.2);
+  const wall = mat(0xb4b0a4, { map: boards });
+  const cx = HF - D / 2;
+  box(D, H, W, wall, cx, H / 2, 0);
+  b.box(D + 0.16, 0.35, W + 0.16, mat(0x2e2c26), cx, 0.17, 0);                        // the brick footing
+  // Gable ends.
+  {
+    const p = [], n = [];
+    for (const z of [-W / 2, W / 2]) {
+      const s = Math.sign(z), a = [HF - D, H, z], c = [HF, H, z], top = [cx, H + RISE, z];
+      p.push(...(s > 0 ? [...c, ...top, ...a] : [...a, ...top, ...c]));
+      for (let i = 0; i < 3; i++) n.push(0, 0, s);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0.5, 0.5, 1, 0, 0, 0, 0.5, 0.5, 1, 0], 2));
+    b.add(geo, wall);
+  }
+  // The roof: slates, a good many slipped, and a hole where the rain has had its way.
+  const slateTex = texture(32, 32, (g, w, h) => {
+    g.fillStyle = '#2a2c2e'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 4) for (let x = (y / 4) % 2 * 3; x < w; x += 6) { const v = 34 + rnd() * 26; g.fillStyle = rnd() < 0.1 ? '#0a0a0a' : `rgb(${v},${v + 2},${v + 5})`; g.fillRect(x, y, 5, 3); }
+    for (let i = 0; i < 12; i++) { g.fillStyle = 'rgba(40,52,30,0.5)'; g.fillRect(rnd() * w, rnd() * h, 3 + rnd() * 5, 2); }
+  });
+  slateTex.wrapS = slateTex.wrapT = THREE.RepeatWrapping; slateTex.repeat.set(2, 5);
+  const slate = mat(0xb0b0b0, { map: slateTex, roughness: 0.6 });
+  const ang = Math.atan(RISE / (D / 2)), SL = Math.hypot(RISE, D / 2) + 0.45;
+  for (const side of [1, -1]) {
+    const m = box(SL, 0.1, W + 0.9, slate, cx + side * (D / 4 + 0.19), H + RISE / 2 - 0.06, 0);
+    m.rotation.z = -side * ang;
+  }
+  b.box(0.2, 0.14, W + 0.9, mat(0x1c1c1c), cx, H + RISE + 0.06, 0);                    // the ridge
+  b.box(1.5, 0.05, 1.9, black, cx + 2.05, H + RISE - 2.05 * Math.tan(ang) + 0.06, -2.7, [0, 0, -ang]);    // the hole
+  for (const [dx, dz, r] of [[1.5, -1.8, 0.3], [2.5, -3.5, -0.4], [2.9, -2.2, 0.9]]) b.box(0.5, 0.03, 0.34, slate, cx + dx, H + RISE - dx * Math.tan(ang) + 0.1, dz, [0.2, r, -ang]);   // slipped slates round it
+  b.box(0.7, 2.2, 0.7, mat(0x4a3028), cx - 1.2, H + RISE - 0.2, 3.2);                  // chimney
+  b.box(0.85, 0.12, 0.85, mat(0x2e2420), cx - 1.2, H + RISE + 0.9, 3.2);
+  b.box(0.05, 0.14, W + 0.9, woodGrey, HF + 0.42, H - 0.2, 0, [0.012, 0, 0]);          // the gutter, coming away at one end
+  b.box(0.07, 2.6, 0.07, woodGrey, HF + 0.3, H - 1.6, -W / 2 + 0.2, [0.1, 0, 0.16]);   // its downpipe, adrift
+
+  // Windows. Dark glass in pale frames; what is behind them is anyone's guess.
+  const glass = mat(0x040506, { roughness: 0.12, metalness: 0.4 });
+  const frame = (y, z, w, h) => {
+    b.box(0.06, h, w, glass, HF + 0.01, y, z);
+    for (const s of [-1, 1]) { b.box(0.1, h + 0.16, 0.1, paint, HF + 0.04, y, z + s * (w / 2 + 0.03)); b.box(0.1, 0.1, w + 0.2, paint, HF + 0.04, y + s * (h / 2 + 0.03), z); }
+    b.box(0.07, h, 0.05, paintDark, HF + 0.045, y, z); b.box(0.07, 0.05, w, paintDark, HF + 0.045, y + 0.08, z);
+    b.box(0.16, 0.06, w + 0.3, paint, HF + 0.08, y - h / 2 - 0.08, z);                 // sill
+  };
+  const UP_Y = 4.0, UP_Z = [-2.5, 2.5];
+  for (const z of UP_Z) frame(UP_Y, z, 1.0, 1.35);
+  frame(1.55, -2.5, 1.15, 1.35);
+  frame(1.55, 3.55, 0.8, 1.35);
+  for (const [y, r] of [[1.2, 0.14], [1.6, -0.1], [1.95, 0.05]]) b.box(0.03, 0.17, 1.6, woodGrey, HF + 0.1, y, -2.5, [r, 0, 0]);   // one boarded up
+  b.box(0.02, 0.9, 0.28, mat(0x8a8474), HF + 0.06, 1.75, 3.3, [0.05, 0, 0]);           // what is left of a curtain
+  // A shutter that hangs by one hinge, upstairs.
+  b.box(0.04, 1.35, 0.5, paintDark, HF + 0.07, UP_Y - 0.12, UP_Z[0] - 0.86, [0.22, 0, 0]);
+  b.box(0.04, 1.35, 0.5, paintDark, HF + 0.07, UP_Y, UP_Z[1] + 0.8);
+
+  // The upstairs window on the right: a light, when there should not be one; later, her.
+  const paneTex = (withFigure) => texture(24, 32, (g, w, h) => {
+    const grd = g.createLinearGradient(0, 0, 0, h);
+    grd.addColorStop(0, '#d8a450'); grd.addColorStop(1, '#8a5a22');
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(70,40,12,0.55)'; for (let x = 0; x < 6; x += 2) { g.fillRect(x, 0, 1, h - 6 - x * 2); g.fillRect(w - 1 - x, 0, 1, h - 12 + x); }   // rags of curtain
+    if (withFigure) {
+      // Close to the glass: white dress, arms down, and long black hair where a face should be.
+      g.fillStyle = '#f2efe4'; g.beginPath(); g.moveTo(7, h); g.lineTo(8, 15); g.lineTo(16, 15); g.lineTo(17, h); g.fill();
+      g.fillStyle = '#d6d0c4'; g.fillRect(6, 16, 2, 13); g.fillRect(16, 16, 2, 13);
+      g.fillStyle = '#060608'; g.fillRect(8, 6, 8, 5); g.fillRect(9, 5, 6, 2); g.fillRect(8, 10, 8, 10); g.fillRect(7, 12, 1, 9); g.fillRect(16, 12, 1, 9);
+    }
+    g.fillStyle = '#17120a'; g.fillRect(w / 2 - 1, 0, 2, h); g.fillRect(0, 12, w, 2);    // glazing bars
+  });
+  const litTex = paneTex(false), figTex = paneTex(true);
+  const WINDOW = V(HF + 0.06, UP_Y, UP_Z[1]);
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.35), new THREE.MeshBasicMaterial({ map: litTex, color: new THREE.Color(1.5, 1.3, 0.9), fog: false }));
+  pane.position.copy(WINDOW); pane.rotation.y = Math.PI / 2;
+  local.add(pane);
+  const halo = haloTexture();
+  const paneGlow = glowSprite(halo, 0xd89040, 0.55, WINDOW.x + 0.3, UP_Y, UP_Z[1], 4.2, 4.2);
+  local.add(paneGlow);
+
+  // The porch: boards, four posts (one has let go), a roof that sags to one side.
+  const deckTex = texture(32, 32, (g, w, h) => {
+    g.fillStyle = '#4e483c'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 4) { g.fillStyle = `rgba(${90 + rnd() * 50},${84 + rnd() * 44},${66 + rnd() * 30},0.5)`; g.fillRect(x, 0, 3, h); g.fillStyle = '#14120e'; g.fillRect(x + 3, 0, 1, h); }
+    for (let i = 0; i < 5; i++) { g.fillStyle = '#0a0906'; g.fillRect(Math.floor(rnd() * 8) * 4, rnd() * h, 3, 4 + rnd() * 8); }
+  });
+  deckTex.wrapS = deckTex.wrapT = THREE.RepeatWrapping; deckTex.repeat.set(1, 4);
+  const PZ = 4.2;
+  box(PORCH - HF, 0.14, PZ * 2, mat(0xb0a890, { map: deckTex }), (HF + PORCH) / 2, 0.02, 0);
+  b.box(0.5, 0.1, 1.5, woodGrey, PORCH + 0.25, -0.01, PATH.z1);                         // the step
+  for (const [z, lean] of [[-4.0, 0], [-1.5, 0.03], [3.0, 0.32], [4.05, -0.02]]) {
+    const hgt = lean > 0.2 ? 2.2 : 2.62;
+    b.box(0.13, hgt, 0.13, paint, PORCH - 0.12 + (lean > 0.2 ? 0.18 : 0), hgt / 2 + 0.05, z, [lean > 0.2 ? 0.14 : 0, 0, lean]);
+    solid(PORCH - 0.2, PORCH - 0.04, z - 0.08, z + 0.08);
+  }
+  for (const z of [-2.75, -0.2]) b.box(0.04, 0.05, 2.4, woodGrey, PORCH - 0.12, 0.95, z + (z > -1 ? 0.9 : 0), [0.03, 0, 0]);   // what rail is left
+  for (let z = -3.9; z < -1.6; z += 0.26) if (rnd() > 0.25) b.box(0.03, 0.85, 0.03, paint, PORCH - 0.12, 0.5, z, [(rnd() - 0.5) * 0.2, 0, 0]);
+  solid(PORCH - 0.18, PORCH - 0.06, -4.0, -1.5);
+  const porchRoof = box(PORCH - HF + 0.5, 0.09, PZ * 2 + 0.7, slate, (HF + PORCH) / 2 + 0.2, 2.72, 0);
+  porchRoof.rotation.set(-0.045, 0, -0.16);
+  b.box(0.06, 0.2, PZ * 2 + 0.7, paintDark, PORCH + 0.42, 2.5, 0, [-0.045, 0, 0]);
+  for (let i = 0; i < 7; i++) b.box(0.03, 0.2 + rnd() * 0.5, 0.06 + rnd() * 0.1, paintDark, PORCH + 0.43, 2.3 - rnd() * 0.15 - i * 0.012, 1.2 + i * 0.45 + rnd() * 0.2);   // fascia hanging in strips
+  // Left on the porch a long time ago.
+  b.box(0.5, 0.42, 0.5, wood, HF + 0.5, 0.52, -1.0, [0, 0.3, 0]);                       // a chair without its back legs' confidence
+  b.box(0.05, 0.9, 0.5, wood, HF + 0.26, 0.85, -1.08, [0, 0.3, 0.12]);
+  for (const [dx, dz] of [[0.2, -0.2], [-0.2, 0.2], [0.22, 0.22]]) b.box(0.05, 0.32, 0.05, wood, HF + 0.5 + dx, 0.24, -1.0 + dz);
+  solid(HF + 0.2, HF + 0.8, -1.35, -0.65);
+  for (let i = 0; i < 5; i++) b.box(0.26, 0.012, 0.19, mat(0x8a8672), HF + 0.5 + rnd() * 1.2, 0.1, 0.1 + rnd() * 2.6, [0, rnd() * 3, 0]);   // post nobody collected
+  b.cyl(0.17, 0.13, 0.3, mat(0x6a4630), HF + 0.4, 0.24, 3.6, 'y', 8);                   // a pot, and what died in it
+  for (let i = 0; i < 4; i++) b.add(limbGeo(V(0, 0.36, 0), V((rnd() - 0.5) * 0.5, 0.75 + rnd() * 0.35, (rnd() - 0.5) * 0.5), 0.012, 0.004, 3), woodGrey, HF + 0.4, 0, 3.6);
+
+  // The front door: paint gone, standing a little open. The dark of the hall behind it.
+  const DOOR_Z = 0.7, DOOR_W = 1.0;
+  b.box(0.04, 2.1, DOOR_W, black, HF + 0.012, 1.12, DOOR_Z + DOOR_W / 2);
+  for (const z of [DOOR_Z - 0.06, DOOR_Z + DOOR_W + 0.06]) b.box(0.1, 2.25, 0.1, paint, HF + 0.04, 1.15, z);
+  b.box(0.1, 0.1, DOOR_W + 0.22, paint, HF + 0.04, 2.25, DOOR_Z + DOOR_W / 2);
+  const doorTex = texture(32, 64, (g, w, h) => {
+    g.fillStyle = '#3c2c22'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(${96 + rnd() * 30},${40 + rnd() * 20},${30 + rnd() * 12},${0.4 + rnd() * 0.5})`; g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 5, 2 + rnd() * 7); }   // red, once
+    g.strokeStyle = '#17100c'; g.lineWidth = 1; for (const [x, y, ww, hh] of [[4, 5, 10, 20], [18, 5, 10, 20], [4, 30, 10, 28], [18, 30, 10, 28]]) g.strokeRect(x + 0.5, y + 0.5, ww, hh);
+    g.fillStyle = '#b8a060'; g.fillRect(26, 30, 3, 2);
+    g.fillStyle = '#c8c0a8'; g.fillRect(12, 24, 8, 3);                                  // a brass number plate, unreadable
+  });
+  const door = new THREE.Group();
+  door.position.set(HF + 0.05, 0.1, DOOR_Z);
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.02, DOOR_W).translate(0, 1.01, DOOR_W / 2), mat(0xb0a8a0, { map: doorTex }));
+  door.add(leaf);
+  local.add(door);
+
+  // Where the parcel is left: on the boards beside the door.
+  const dropAt = V(HF + 0.7, 0.2, 2.45);
+  const parcel = new THREE.Group();
+  const card = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.36), mat(0x8a6a45, { roughness: 1 }));
+  const tape = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.202, 0.362), mat(0xb9a57a, { roughness: 0.7 }));
+  parcel.add(card, tape);
+  parcel.position.copy(dropAt); parcel.rotation.y = 0.35;
+  parcel.visible = false;
+  local.add(parcel);
+
+  // ---- Dead trees, and what hangs from one ----
+  const bark = mat(0x5a554a);
+  const deadTree = (x, z, h, seed, lean = 0.1) => {
+    const r = seeded(seed), a0 = r() * 6.28;
+    let p = V(x, -0.1, z), top = p;
+    for (let i = 1; i <= 3; i++) {
+      const t = i / 3, q = V(x + Math.cos(a0) * lean * t * t * h, h * t, z + Math.sin(a0) * lean * t * t * h);
+      b.add(limbGeo(p, q, 0.3 - 0.07 * (i - 1), 0.3 - 0.07 * i, 6), bark); p = q; top = q;
+    }
+    const tips = [];
+    for (let i = 0; i < 5; i++) {
+      const t = 0.38 + i * 0.13, a = i * 2.4 + r() * 1.2, from = V(x + (top.x - x) * t * t, h * t, z + (top.z - z) * t * t);
+      const elbow = from.clone().add(V(Math.cos(a) * (1.1 + r() * 1.2), 0.5 + r() * 0.6, Math.sin(a) * (1.1 + r() * 1.2)));
+      b.add(limbGeo(from, elbow, 0.1, 0.06, 4), bark);
+      const tip = elbow.clone().add(V(Math.cos(a + 0.7) * 0.9, 0.9 + r(), Math.sin(a + 0.7) * 0.9));
+      b.add(limbGeo(elbow, tip, 0.06, 0.015, 3), bark);
+      b.add(limbGeo(elbow, elbow.clone().add(V(Math.cos(a - 0.9) * 1.0, 0.1 + r() * 0.6, Math.sin(a - 0.9) * 1.0)), 0.045, 0.012, 3), bark);
+      tips.push(elbow);
+    }
+    solid(x - 0.3, x + 0.3, z - 0.3, z + 0.3);
+    return tips;
+  };
+  deadTree(HF - 3.4, -8.6, 10.5, 5, 0.08);
+  deadTree(HF + 5.2, -9.8, 7.5, 9, 0.14);
+  const SWING = { x: -22.5, z: pathZ(-22.5) + 4.6 };
+  deadTree(SWING.x, SWING.z, 8.5, 21, 0.06);
+  // A bough out over the path side, and a tyre on a rope.
+  const bough = V(SWING.x - 0.4, 4.3, SWING.z - 2.3);
+  b.add(limbGeo(V(SWING.x, 3.9, SWING.z), bough, 0.13, 0.07, 5), bark);
+  const swing = new THREE.Group();
+  swing.position.set(bough.x + 0.1, 4.22, bough.z + 0.5);
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 2.9, 4).translate(0, -1.45, 0), mat(0x8a7c58));
+  const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.1, 6, 12).translate(0, -3.2, 0), mat(0x101012, { roughness: 0.7 }));
+  swing.add(rope, tyre);
+  local.add(swing);
+
+  b.build(local);
+  place.local.add(local);
+
+  // ---- What happens here ----
+  const st = {
+    light: true, lightOut: false,          // the window's light, and whether it has gone out on him
+    rippleT: -1, rippleX: 0, rippleZ: 0,   // something going through the grass beside the path
+    doorBase: 0.42, door: 0.42, creakT: 4,
+    left: -1,                              // seconds since the parcel was left (-1: not yet)
+    thumped: false, slammed: false, figure: false, seenT: 0,
+    track: [], follow: 0,                  // where he has walked (for what walks after him)
+    time: 0,
+  };
+  const setPane = (on, figure = false) => {
+    pane.visible = paneGlow.visible = on;
+    pane.material.map = figure ? figTex : litTex;
+    paneGlow.material.opacity = figure ? 0.4 : 0.55;
+    st.light = on; st.figure = on && figure;
+  };
+  const w4 = new THREE.Vector3();
+  const pushAt = (i, x, z, radius, strength) => { place.local.localToWorld(w4.set(x, 0, z)); grass.push[i].set(w4.x, w4.z, radius, strength); };
+  const DOOR = V(HF + 0.3, 1.2, DOOR_Z + 0.5), UPSTAIRS = V(HF - 2, 3.4, 0);
+  const ground = (x, z) => (x < PORCH && Math.abs(z) < PZ ? 'boards' : x < FENCE + 0.4 ? (Math.abs(z - pathZ(x)) < 0.8 ? 'path' : 'grass') : null);
+
+  return {
+    colliders,
+    slot: dropAt,
+    slotStand: V(HF + 1.7, 0, dropAt.z),
+    bounds: { x0: HF + 0.38, x1: 7.5, z0: FIELD.z0 + 0.4, z1: FIELD.z1 - 0.4 },
+    buzzAt: V(HF, 2, 0),
+    buzz: 0,
+    dropHint: 'Up the path to the porch.',
+    targetLabel: 'Scan & leave it by the door',
+    follow: true,
+    ground,
+    // For tests and screenshots.
+    debug: { st, pathZ, WINDOW, PORCH, HF, FENCE, GATE, grass, setPane },
+
+    update(t) {
+      st.time = t;
+      grass.wind.value = t;
+      swing.rotation.set(0.13 * Math.sin(t * 1.25), 0.3 * Math.sin(t * 0.31), 0.05 * Math.sin(t * 1.7 + 1));
+      // The door moves in the wind, a hand's width, on a hinge that has not been oiled in years.
+      st.door += (st.doorBase - st.door) * (st.slammed ? 0.5 : 0.02);
+      door.rotation.y = st.door + (st.slammed ? 0 : 0.05 * Math.sin(t * 0.7) * Math.sin(t * 0.23));
+    },
+
+    onDeliver() {
+      parcel.visible = true;
+      st.left = 0;
+    },
+
+    // Every frame while he is on foot here.
+    tick(c) {
+      const { dt, d, lx, lz, audio, g } = c;
+      const where = ground(lx, lz);
+      c.foot.drag = where === 'grass' ? 0.7 : 1;            // wading, off the path
+      const inField = lx < FENCE && lx > PORCH;
+      pushAt(0, lx, lz, 1.25, inField ? 1 : 0);
+
+      // The light upstairs goes out as he comes up the path.
+      if (st.light && !st.lightOut && d.stage !== 'back' && lx < -22.5) {
+        st.lightOut = true; setPane(false);
+        audio.lampClick(0.5);
+        g.dread = Math.max(g.dread, 0.6);
+      }
+      // Once, on the way in: something moves off through the grass beside him.
+      if (st.rippleT < 0 && !st.rippled && d.stage === 'carrying' && lx < -17 && where !== 'grass') {
+        st.rippled = true; st.rippleT = 0;
+        st.side = c.hear(V(lx, 0, lz + 1)).pan > 0 ? 1 : -1;   // (whichever side is his left)
+        st.rippleX = lx + 1.5; st.rippleZ = pathZ(lx) - st.side * 3.2;
+        g.dread = Math.max(g.dread, 0.5);
+      }
+      if (st.rippleT >= 0) {
+        st.rippleT += dt;
+        st.rippleX -= dt * 3.4; st.rippleZ -= st.side * dt * 1.1;
+        const k = Math.sin(Math.min(1, st.rippleT / 2.6) * Math.PI);
+        pushAt(1, st.rippleX, st.rippleZ, 1.5, k);
+        if (st.rippleT - dt < 0.05 || Math.floor(st.rippleT / 0.42) !== Math.floor((st.rippleT - dt) / 0.42)) {
+          const h = c.hear(V(st.rippleX, 0, st.rippleZ));
+          audio.grass(0.55 * k + 0.15, h.pan, 0.85);
+        }
+        if (st.rippleT > 2.6) { st.rippleT = -1; grass.push[1].w = 0; }
+      }
+
+      // The door, creaking, louder the nearer he is.
+      const hd = c.hear(DOOR);
+      st.creakT -= dt;
+      if (st.creakT <= 0 && !st.slammed && hd.dist < 18) {
+        st.creakT = 5 + Math.random() * 5;
+        audio.doorCreak(0.5 / (1 + (hd.dist * hd.dist) / 60), hd.pan * 0.8);
+      }
+
+      if (d.stage !== 'back') return;
+      // ---- After the parcel is left ----
+      st.left += dt;
+      // Above him, inside: somebody crosses the floor. And the door comes further open.
+      if (!st.thumped && st.left > 1.7) {
+        st.thumped = true;
+        const h = c.hear(UPSTAIRS);
+        for (let i = 0; i < 4; i++) audio.thump(0.75 - i * 0.08, THREE.MathUtils.clamp(h.pan + (i - 1.5) * 0.25, -1, 1), i * 0.62);
+        st.doorBase = 0.95;
+        audio.doorCreak(0.55, hd.pan * 0.8, 1.6);
+        g.dread = Math.max(g.dread, 0.85);
+      }
+      // A good way back down the path the door slams behind him. If he turns round: the door
+      // is shut, the parcel has been taken in, the light is on again, and she is at the window.
+      if (!st.slammed && lx > -27.5) {
+        st.slammed = true; st.doorBase = 0;
+        parcel.visible = false;
+        setPane(true, true);
+        audio.slam(0.9 / (1 + hd.dist / 30), hd.pan * 0.7);
+        g.dread = 1;
+        d.quietT = Math.max(d.quietT, 2.5);                 // whatever is behind him stops, too
+      }
+      if (st.figure) {
+        if (c.sees(WINDOW, 0.9)) st.seenT += dt;
+        if (st.seenT > 1.5) { setPane(false); audio.vanish(); g.dread = 1; }
+        else if (lx > FENCE + 1.5) setPane(false);          // he never looked
+      }
+      // What walks after him through the grass: a few paces back along his own track, moving
+      // while he moves.
+      const last = st.track[st.track.length - 1];
+      if (!last || Math.hypot(last[0] - lx, last[1] - lz) > 0.4) { st.track.push([lx, lz]); if (st.track.length > 14) st.track.shift(); }
+      const walking = c.foot.moving && d.quietT <= 0 && d.steps > 4 && inField;
+      st.follow += ((walking ? 1 : 0) - st.follow) * Math.min(1, dt * (walking ? 2.5 : 1.6));
+      const behind = st.track[Math.max(0, st.track.length - 12)];
+      if (behind) pushAt(1, behind[0], behind[1], 1.2, st.follow);
+    },
+  };
+}

@@ -262,6 +262,78 @@ export class Audio {
       this.burst({ freq: 380, type: 'bandpass', q: 6, dur: 1.2, vol: 0.576, attack: 0.3 });
     }
   }
+  // ---- Sounds of the places ----
+  // Long grass against his legs and sleeves as he pushes through (or as something else does).
+  grass(vol = 0.3, pan = 0, pitch = 1) {
+    if (!this.ready) return;
+    this.burst({ freq: 4200 * pitch, type: 'bandpass', q: 0.7, dur: 0.34, vol: vol * 0.55, attack: 0.09, pan });
+    this.burst({ freq: 1100 * pitch, type: 'bandpass', q: 1.1, dur: 0.22, vol: vol * 0.3, attack: 0.05, when: 0.05, pan });
+  }
+  // A boot on old porch boards: hollow, and one of them gives.
+  boards(vol = 0.3) {
+    if (!this.ready) return;
+    this.burst({ freq: 130, dur: 0.16, vol: vol * 1.2 });
+    this.tone({ freq: 96, to: 70, dur: 0.14, vol: vol * 0.6 });
+    if (Math.random() < 0.35) this.tone({ freq: 620 + Math.random() * 200, to: 540, dur: 0.18, vol: vol * 0.05, type: 'sawtooth', attack: 0.04, when: 0.04 });
+  }
+  // A door on a dry hinge, moving slowly.
+  doorCreak(vol = 0.3, pan = 0, dur = 1.1) {
+    if (!this.ready) return;
+    const f = 300 + Math.random() * 120;
+    this.tone({ freq: f, to: f * 1.5, dur, vol: vol * 0.1, type: 'sawtooth', attack: dur * 0.3, pan });
+    this.tone({ freq: f * 2.02, to: f * 2.7, dur: dur * 0.8, vol: vol * 0.04, type: 'square', attack: dur * 0.3, pan, when: dur * 0.15 });
+    this.burst({ freq: f * 3, type: 'bandpass', q: 9, dur, vol: vol * 0.5, attack: dur * 0.4, pan });
+  }
+  // The same door, shut hard, some way off.
+  slam(vol = 0.8, pan = 0) {
+    if (!this.ready) return;
+    this.burst({ freq: 210, dur: 0.5, vol: vol * 1.2, pan });
+    this.tone({ freq: 84, to: 44, dur: 0.45, vol: vol * 0.7, pan });
+    this.burst({ freq: 1800, type: 'bandpass', q: 2, dur: 0.09, vol: vol * 0.5, pan });
+    this.burst({ freq: 500, type: 'bandpass', q: 1, dur: 1.3, vol: vol * 0.12, attack: 0.1, when: 0.1, pan });   // it rings round the empty house
+  }
+  // A footfall on a floor overhead.
+  thump(vol = 0.6, pan = 0, when = 0) {
+    if (!this.ready) return;
+    this.burst({ freq: 95, dur: 0.24, vol, when, pan });
+    this.tone({ freq: 66, to: 42, dur: 0.22, vol: vol * 0.55, when, pan });
+    this.burst({ freq: 700, type: 'bandpass', q: 5, dur: 0.12, vol: vol * 0.08, when: when + 0.05, pan });        // dust, a board settling
+  }
+  // A light going out (or a telephone receiver lifted): one small hard click.
+  lampClick(vol = 0.5) {
+    if (!this.ready) return;
+    this.burst({ freq: 2400, type: 'bandpass', q: 3, dur: 0.05, vol });
+    this.tone({ freq: 120, to: 60, dur: 0.12, vol: vol * 0.3 });
+  }
+  // One ring of an old telephone bell: two strokes of a clapper on two gongs.
+  ring(vol = 0.5, pan = 0) {
+    if (!this.ready) return;
+    for (const start of [0, 0.62]) {
+      for (let t = 0; t < 0.42; t += 0.045) {
+        this.tone({ freq: 1310, dur: 0.07, vol: vol * 0.085, type: 'triangle', when: start + t, pan });
+        this.tone({ freq: 1655, dur: 0.07, vol: vol * 0.07, type: 'triangle', when: start + t + 0.022, pan });
+      }
+      this.tone({ freq: 2620, to: 2600, dur: 0.6, vol: vol * 0.012, when: start, pan });
+    }
+  }
+  // Down the telephone: an open line, and somebody breathing on it.
+  lineBreath(seconds = 2.5) {
+    if (!this.ready) return;
+    this.burst({ freq: 2100, type: 'bandpass', q: 0.5, dur: seconds + 9, vol: 0.05, attack: 0.3 });            // line noise for the whole call
+    for (let t = 0; t < seconds; t += 1.25) {
+      this.burst({ freq: 900, type: 'bandpass', q: 1.6, dur: 0.6, vol: 0.3, attack: 0.3, when: t, pan: 0.5 });        // in
+      this.burst({ freq: 620, type: 'bandpass', q: 1.4, dur: 0.6, vol: 0.34, attack: 0.2, when: t + 0.6, pan: 0.5 });  // out
+    }
+  }
+  // The line goes dead: a click, the tone, and every lamp on the forecourt with it.
+  lineDead() {
+    if (!this.ready) return;
+    this.burst({ freq: 3000, type: 'highpass', dur: 0.05, vol: 0.5 });
+    this.tone({ freq: 425, dur: 1.6, vol: 0.05, type: 'sine', when: 0.1, pan: 0.5 });
+    this.tone({ freq: 62, to: 28, dur: 1.4, vol: 0.5, when: 0.25 });
+    this.burst({ freq: 300, dur: 0.5, vol: 0.5, when: 0.25 });
+  }
+
   // Muffled radio speech: band-passed noise chopped into syllables. A stand-in until real voice lines exist.
   voice(seconds, pitch = 1) {
     if (!this.ready) return;
