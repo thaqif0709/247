@@ -342,6 +342,32 @@ export function buildAshbyHouse(place) {
   const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.02, DOOR_W).translate(0, 1.01, DOOR_W / 2), mat(0xb0a8a0, { map: doorTex }));
   door.add(leaf);
   local.add(door);
+  // Dust and flakes of old paint, shaken down off the lintel each time the door is hit.
+  const DUST = 48, dustPos = new Float32Array(DUST * 3), dustVel = new Float32Array(DUST * 3);
+  const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dustMat = new THREE.PointsMaterial({ color: 0x8f8776, size: 0.026, transparent: true, opacity: 0, depthWrite: false });
+  const dust = new THREE.Points(dustGeo, dustMat); dust.frustumCulled = false;   // (always in the scene, at opacity 0 when idle, so its shader is compiled with the rest)
+  local.add(dust);
+  let dustLife = 0;
+  const shakeDust = () => {
+    for (let i = 0; i < DUST; i++) {
+      dustPos.set([HF + 0.08 + Math.random() * 0.12, 2.18 + Math.random() * 0.08, DOOR_Z - 0.05 + Math.random() * (DOOR_W + 0.1)], i * 3);
+      dustVel.set([0.15 + Math.random() * 0.35, Math.random() * 0.3, (Math.random() - 0.5) * 0.3], i * 3);
+    }
+    dustGeo.attributes.position.needsUpdate = true; dustLife = 1.4;
+  };
+  const stepDust = (dt) => {
+    if (dustLife <= 0) return;
+    dustLife -= dt;
+    if (dustLife <= 0) { dustMat.opacity = 0; return; }
+    for (let i = 0; i < DUST * 3; i += 3) {
+      dustVel[i + 1] -= dt * (1.2 + (i % 7) * 0.25);           // flakes flutter, grit drops
+      dustVel[i] *= 1 - dt * 2; dustVel[i + 2] *= 1 - dt * 2;
+      dustPos[i] += dustVel[i] * dt; dustPos[i + 1] = Math.max(0.12, dustPos[i + 1] + dustVel[i + 1] * dt); dustPos[i + 2] += dustVel[i + 2] * dt;
+    }
+    dustGeo.attributes.position.needsUpdate = true;
+    dustMat.opacity = Math.min(1, dustLife / 0.6) * 0.75;
+  };
 
   // Where the parcel is left: on the boards beside the door.
   const dropAt = V(HF + 0.7, 0.2, 2.45);
@@ -435,9 +461,15 @@ export function buildAshbyHouse(place) {
       grass.mesh.visible = Math.abs(s - place.def.s) < 120;   // (beyond that the fog has it)
       swing.rotation.set(0.13 * Math.sin(t * 1.25), 0.3 * Math.sin(t * 0.31), 0.05 * Math.sin(t * 1.7 + 1));
       // The door moves in the wind, a hand's width, on a hinge that has not been oiled in years.
-      st.door += (st.doorBase - st.door) * (st.slammed ? 0.5 : 0.02);
-      st.kick *= 0.82;   // each blow from inside jolts it in its frame
-      door.rotation.y = st.door + (st.slammed ? st.kick * Math.sin(t * 70) : 0.05 * Math.sin(t * 0.7) * Math.sin(t * 0.23));
+      const dt = Math.min(0.1, Math.max(0, t - (st.lastT ?? t))); st.lastT = t;
+      st.door += (st.doorBase - st.door) * (1 - Math.exp(-dt * (st.slammed ? 40 : 1.2)));
+      // Each blow from inside jumps it in its frame: it gives a crack, rattles, and is shut again.
+      st.kick *= Math.exp(-dt * 5);
+      door.rotation.y = st.door + (st.slammed ? st.kick * (0.75 + 0.25 * Math.sin(t * 95)) : 0.05 * Math.sin(t * 0.7) * Math.sin(t * 0.23));
+      // ...and the whole leaf shudders in the frame.
+      door.position.x = HF + 0.05 + st.kick * 0.22 * Math.sin(t * 83);
+      door.position.z = DOOR_Z + st.kick * 0.2 * Math.sin(t * 61 + 1);
+      stepDust(dt);
     },
 
     onDeliver() {
@@ -503,7 +535,7 @@ export function buildAshbyHouse(place) {
       }
       // And the door slams, right in front of him.
       if (!st.slammed && st.left > 2.7) {
-        st.slammed = true; st.doorBase = 0; st.bangT = 1.1;
+        st.slammed = true; st.doorBase = 0; st.bangT = 1.1; st.kick = 0.12; shakeDust();
         audio.slam(1.3 / (1 + hd.dist / 40), hd.pan * 0.7);
         g.dread = 1;
         d.quietT = Math.max(d.quietT, 1.5);
@@ -522,7 +554,7 @@ export function buildAshbyHouse(place) {
           st.bangT = n * 0.3 + 0.9 + Math.random() * 1.6;
           g.dread = Math.max(g.dread, 0.9);
         }
-        while (st.kicks.length && st.kicks[0] <= st.left) { st.kicks.shift(); st.kick = 0.05; }
+        while (st.kicks.length && st.kicks[0] <= st.left) { st.kicks.shift(); st.kick = 0.2; shakeDust(); }
       }
       // At the fence it stops. Dead quiet. If he turns round: the parcel has been taken in, the
       // light is on again, and she is at the window.
@@ -553,11 +585,11 @@ export function buildAshbyHouse(place) {
           st.runX += st.runDir * dt * 6.5;
           const k = Math.sin(Math.min(1, st.runT / 1.7) * Math.PI);
           pushAt(2, st.runX, st.runZ, 1.3, k);
-          if (Math.floor(st.runT / 0.22) !== Math.floor((st.runT - dt) / 0.22)) {
+          if (Math.floor(st.runT / 0.24) !== Math.floor((st.runT - dt) / 0.24)) {
             const h = c.hear(V(st.runX, 0, st.runZ));
-            const v = (0.35 + 0.5 * k) / (1 + (h.dist * h.dist) / 40);
-            audio.grass(v * 1.4, h.pan, 0.9 + Math.random() * 0.2);
-            audio.step(v * 0.6, 0.75, false);
+            const v = (0.45 + 0.55 * k) / (1 + (h.dist * h.dist) / 50);
+            audio.grass(v * 1.3, h.pan, 0.9 + Math.random() * 0.2);
+            audio.runStep(v * 1.1, h.pan);
           }
           if (st.runT > 1.7) { st.runT = -1; grass.push[2].w = 0; }
         }

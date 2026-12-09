@@ -406,6 +406,15 @@ export class Audio {
     this.burst({ freq: 2600, type: 'bandpass', q: 3, dur: 0.12, vol: vol * 0.15, when: when + 0.02, pan });   // the latch rattling
   }
   // A footfall on a floor overhead.
+  // Something running through long grass on soft ground, off to one side: a heavy, dull footfall
+  // with the earth giving under it, placed where it is (Ray's own steps are dead centre).
+  runStep(vol = 0.5, pan = 0, when = 0) {
+    if (!this.ready) return;
+    this.slice('gravel', { vol: vol * 0.9, pan, when, lp: 700, rate: 0.62 });
+    this.burst({ freq: 85, dur: 0.14, vol: vol * 1.1, when, pan });
+    this.tone({ freq: 70, to: 45, dur: 0.12, vol: vol * 0.45, when, pan });
+    this.burst({ freq: 1500, type: 'bandpass', q: 0.9, dur: 0.16, vol: vol * 0.25, attack: 0.02, when: when + 0.01, pan });
+  }
   thump(vol = 0.6, pan = 0, when = 0) {
     if (!this.ready) return;
     if (this.slice('footsteps_wood', { vol: vol * 2.2, pan, when, lp: 600, rate: 0.8, verb: 0.3 })) { this.tone({ freq: 66, to: 42, dur: 0.22, vol: vol * 0.4, when, pan }); return; }
