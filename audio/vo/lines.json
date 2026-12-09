@@ -1,0 +1,172 @@
+{
+ "Well, evenin', hon. Route 9 tonight. You've got three drops on the manifest, all on the left. Roads are slick as anything, so you take it slow, alright?": {
+  "id": "marge_00",
+  "who": "MARGE",
+  "dur": 10.87
+ },
+ "Oh, and the coffee machine's broke again, can you believe it? There's a thermos on the dash. Three cups, so make 'em last, sugar.": {
+  "id": "marge_01",
+  "who": "MARGE",
+  "dur": 8.23
+ },
+ "Sure is quiet out there tonight. You put the radio on if you get sleepy, hon.": {
+  "id": "marge_02",
+  "who": "MARGE",
+  "dur": 4.61
+ },
+ "...and it is one year tonight since the deaths on Route 9.": {
+  "id": "radio_03",
+  "who": "RADIO",
+  "dur": 3.29
+ },
+ "Police believe the young woman survived the initial collision, and may have lived if help had arrived sooner.": {
+  "id": "radio_04",
+  "who": "RADIO",
+  "dur": 5.57
+ },
+ "The driver was found the next morning, in the river below Kessler Bridge...": {
+  "id": "radio_05",
+  "who": "RADIO",
+  "dur": 4.51
+ },
+ "That's Lim's store comin' up on your left, hon. He'll be long asleep by now. Parcel goes through the slot by the shutter.": {
+  "id": "marge_06",
+  "who": "MARGE",
+  "dur": 7.82
+ },
+ "Ray? I've got a door light on your box. On, then off. You did latch it at Lim's, didn't you?": {
+  "id": "marge_07",
+  "who": "MARGE",
+  "dur": 6.96
+ },
+ "...hello? ...is anyone on Route 9 tonight?": {
+  "id": "voice_08",
+  "who": "???",
+  "dur": 3.79
+ },
+ "...it's so cold out here.": {
+  "id": "voice_09",
+  "who": "???",
+  "dur": 2.04
+ },
+ "Hon? Lost you there for a second. Next one's a house set back off the road. The Ashby place. Path's a little overgrown, and nobody's answered that door in years, so just leave it on the porch.": {
+  "id": "marge_10",
+  "who": "MARGE",
+  "dur": 10.82
+ },
+ "...please. ...I can see your lights.": {
+  "id": "voice_11",
+  "who": "???",
+  "dur": 3.41
+ },
+ "Last one, hon. Old Calder petrol station on your left. Been shut since before my time. Drop box is by the kiosk door, and then you're all done.": {
+  "id": "marge_12",
+  "who": "MARGE",
+  "dur": 9.36
+ },
+ "You okay, hon? Sounded like you drifted off on me there.": {
+  "id": "marge_13",
+  "who": "MARGE",
+  "dur": 3.65
+ },
+ "Hon? ...You there? Line went dead for a second.": {
+  "id": "marge_14",
+  "who": "MARGE",
+  "dur": 3.22
+ },
+ "You keep goin' quiet on me, Ray. Talk to me.": {
+  "id": "marge_15",
+  "who": "MARGE",
+  "dur": 3.24
+ },
+ "Got your scan, hon. That's one down. ...Lot of static on your end, though. You leave that radio on?": {
+  "id": "marge_16",
+  "who": "MARGE",
+  "dur": 6.07
+ },
+ "Got your scan, hon. One down, two to go.": {
+  "id": "marge_17",
+  "who": "MARGE",
+  "dur": 3.07
+ },
+ "Next up's the Ashby house, 'bout a kilometre and a half on.": {
+  "id": "marge_18",
+  "who": "MARGE",
+  "dur": 4.08
+ },
+ "Got your scan, hon. ...Huh. Says here somebody signed for it. That machine's playin' up again.": {
+  "id": "marge_19",
+  "who": "MARGE",
+  "dur": 5.81
+ },
+ "One more, then. The old Calder petrol station, 'bout a kilometre and a half on.": {
+  "id": "marge_20",
+  "who": "MARGE",
+  "dur": 4.87
+ },
+ "Got your scan, hon. That's all three. Now you go easy on the way back, y'hear?": {
+  "id": "marge_21",
+  "who": "MARGE",
+  "dur": 5.06
+ },
+ "Got your scan, hon.": {
+  "id": "marge_22",
+  "who": "MARGE",
+  "dur": 1.34
+ },
+ "...hello? ...please don't hang up.": {
+  "id": "voice_23",
+  "who": "???",
+  "dur": 3.43
+ },
+ "...I can see your lorry from here.": {
+  "id": "voice_24",
+  "who": "???",
+  "dur": 2.5
+ },
+ "A phone? Hon, that station's had no line since the day it shut. ...Just come on home, okay?": {
+  "id": "marge_25",
+  "who": "MARGE",
+  "dur": 6.36
+ },
+ "Ray. Ray, wake up.": {
+  "id": "whisper_26",
+  "who": "WHISPER",
+  "dur": 2.86
+ },
+ "You didn't stop.": {
+  "id": "whisper_27",
+  "who": "WHISPER",
+  "dur": 1.63
+ },
+ "It's so cold.": {
+  "id": "whisper_28",
+  "who": "WHISPER",
+  "dur": 2.23
+ },
+ "Stop the lorry.": {
+  "id": "whisper_29",
+  "who": "WHISPER",
+  "dur": 1.94
+ },
+ "I'm right behind you.": {
+  "id": "whisper_30",
+  "who": "WHISPER",
+  "dur": 1.97
+ },
+ "Why didn't you stop?": {
+  "id": "whisper_31",
+  "who": "WHISPER",
+  "dur": 2.14
+ },
+ "Help me.": {
+  "id": "whisper_32",
+  "who": "WHISPER",
+  "dur": 0.89
+ },
+ "Two forty seven. It's always two forty seven.": {
+  "id": "whisper_33",
+  "who": "WHISPER",
+  "dur": 3.67
+ }
+}

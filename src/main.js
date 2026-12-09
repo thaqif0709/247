@@ -76,7 +76,7 @@ const g = {
     if (audio.ready) for (let i = 0; i < 3; i++) audio.tone({ freq: 1400, to: 900, dur: 0.12, vol: 0.03, type: 'square', when: i * 0.18 });   // the phone's chime, bent
     lorry.nav.timer = 0;   // redraw now
   },
-  staticBurst() { audio.ready && audio.burst({ freq: 2500, type: 'bandpass', q: 0.6, dur: 1.2, vol: 0.4 }); },
+  staticBurst() { audio.ready && (audio.play('static', { vol: 0.9, offset: Math.random() * 9, dur: 1.2 }) || audio.burst({ freq: 2500, type: 'bandpass', q: 0.6, dur: 1.2, vol: 0.4 })); },
   creep(kind) { audio.creep(kind); this.lastCreep = kind; this.creepT = Math.max(this.creepT, 14); },
 };
 function placeOnLane(s) {
@@ -715,10 +715,10 @@ function backInCab() {
 
 // What Marge says as each of the night's scans comes in.
 const DONE_LINES = [
-  (g) => [g.radioStatic ? "Got your scan, hon. One down. ...Lot of static on your end. You leave that radio on?" : "Got your scan, hon. One down, two to go.",
-    "Next is the Ashby house, a kilometre and a half on."],
-  () => ["Got your scan, hon. ...Huh. Says here somebody signed for it. Machine's playing up again.", "One more: the old Calder petrol station, a kilometre and a half on."],
-  () => ["Got your scan, hon. That's all three. Go easy on the way back."],
+  (g) => [g.radioStatic ? "Got your scan, hon. That's one down. ...Lot of static on your end, though. You leave that radio on?" : "Got your scan, hon. One down, two to go.",
+    "Next up's the Ashby house, 'bout a kilometre and a half on."],
+  () => ["Got your scan, hon. ...Huh. Says here somebody signed for it. That machine's playin' up again.", "One more, then. The old Calder petrol station, 'bout a kilometre and a half on."],
+  () => ["Got your scan, hon. That's all three. Now you go easy on the way back, y'hear?"],
 ];
 
 // The world carrying on around a lorry that is standing with its engine running.
@@ -1006,9 +1006,15 @@ function frame(now) {
   last = now;
   if (!g.paused) {
     step(dt);
+    // Each subtitle plays its recorded line (the radio only if it is on); the old babble stands in
+    // for any line without a recording. Returns the line's length so the subtitle waits for it.
     subs.update(dt, (line, seconds) => {
+      if (line.who === 'RADIO' && !g.radio) return 0;
+      const real = audio.ready ? audio.speak(line.text) : 0;
+      if (real) return real;
       if (line.who === 'MARGE') audio.voice(seconds, 1);
-      else if (line.who === 'RADIO' && g.radio) audio.voice(seconds, 0.8);
+      else if (line.who === 'RADIO') audio.voice(seconds, 0.8);
+      return 0;
     });
     // On foot: how far he is from the cab, and how close to anything that hums.
     const live = places.near(g.s);

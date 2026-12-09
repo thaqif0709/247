@@ -1,5 +1,21 @@
-// All sound is generated in the browser with Web Audio, so the prototype needs no audio files.
-// Swap any of these for recorded sounds later.
+// Sound: a synthesised bed (engine, rain, radio, drone) plus recorded clips. The clips are
+// CC0 recordings from Freesound (see audio/CREDITS.md) and voice lines made with Chatterbox.
+// Every sound that uses a clip falls back to its synthesised version until the clip has loaded.
+
+const SFX = ['knock', 'thud', 'scrape', 'creak', 'sting', 'vanish', 'doorcreak', 'slam', 'breath', 'wail',
+  'heartbeat', 'phone', 'static', 'grass', 'footsteps_wood', 'gravel'];
+// Where single footfalls start in the longer foley clips: [offset, length] in seconds.
+import SLICES from '../audio/sfx/slices.js';
+
+// A made-up room: decaying stereo noise, for the far-off and the empty-building sounds.
+function impulse(ctx, seconds = 2.8) {
+  const b = ctx.createBuffer(2, ctx.sampleRate * seconds, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+  }
+  return b;
+}
 
 function noiseBuffer(ctx, seconds = 3) {
   const b = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
@@ -9,7 +25,7 @@ function noiseBuffer(ctx, seconds = 3) {
 }
 
 export class Audio {
-  constructor() { this.ready = false; this.volume = 0.8; }
+  constructor() { this.ready = false; this.volume = 0.8; this.buf = {}; this.vo = {}; }
 
   // Overall volume, 0..1, from the settings slider. Squared so the slider feels even to the ear.
   setVolume(v) {
@@ -28,6 +44,9 @@ export class Audio {
     this.master = ctx.createGain(); this.master.gain.value = 0.9;
     this.out = ctx.createGain(); this.out.gain.value = this.volume * this.volume;
     this.muffle.connect(this.master).connect(this.out).connect(ctx.destination);
+    this.verbIn = ctx.createGain();
+    const verb = ctx.createConvolver(); verb.buffer = impulse(ctx);
+    this.verbIn.connect(verb).connect(this.muffle);
 
     const src = () => { const s = ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; s.start(0, Math.random() * 2); return s; };
     const filt = (type, f, q = 0.7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
@@ -70,7 +89,8 @@ export class Audio {
     this.radioGain = gain(0);
     const am = filt('bandpass', 1200, 0.9);
     this.staticGain = gain(0.5);
-    src().connect(filt('bandpass', 2500, 0.8)).connect(this.staticGain).connect(this.radioGain);
+    this.staticSynth = gain(1);
+    src().connect(filt('bandpass', 2500, 0.8)).connect(this.staticSynth).connect(this.staticGain).connect(this.radioGain);
     this.music = gain(0.0);
     this.chordOscs = [0, 1, 2].map(() => { const o = ctx.createOscillator(); o.type = 'triangle'; o.connect(this.music); o.start(); return o; });
     this.music.connect(am).connect(this.radioGain);
@@ -86,6 +106,63 @@ export class Audio {
     this.buzzGain.connect(this.muffle);
 
     this.ready = true;
+    this.load();
+  }
+
+  // Fetch and decode the clips and the voice lines in the background.
+  async load() {
+    const get = async (url) => this.ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+    await Promise.all(SFX.map(async (k) => { try { this.buf[k] = await get(`audio/sfx/${k}.mp3`); } catch (e) { console.warn('sfx', k, e); } }));
+    // A recorded shortwave hiss takes over from the synthesised static.
+    if (this.buf.static) {
+      const s = this.ctx.createBufferSource(); s.buffer = this.buf.static; s.loop = true;
+      const g = this.ctx.createGain(); g.gain.value = 1.6;
+      s.connect(g).connect(this.staticGain); s.start();
+      this.staticSynth.gain.value = 0.25;
+    }
+    try {
+      this.lines = await (await fetch('audio/vo/lines.json')).json();
+      await Promise.all(Object.values(this.lines).map(async (l) => { try { this.vo[l.id] = await get(`audio/vo/${l.id}.mp3`); } catch (e) { console.warn('vo', l.id, e); } }));
+    } catch (e) { console.warn('voice lines', e); }
+  }
+
+  // Play a clip. Returns false (and plays nothing) if it is not loaded, so callers can fall back.
+  play(name, { vol = 1, pan = 0, rate = 1, when = 0, offset = 0, dur, lp, hp, verb = 0, buffer } = {}) {
+    const b = buffer ?? this.buf[name];
+    if (!this.ready || !b) return false;
+    const ctx = this.ctx, t = ctx.currentTime + when;
+    const s = ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = rate;
+    let n = s;
+    if (lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; n = n.connect(f); }
+    if (hp) { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp; n = n.connect(f); }
+    const g = ctx.createGain(); g.gain.value = vol; n.connect(g);
+    if (dur) { g.gain.setValueAtTime(vol, t + Math.max(0, dur / rate - 0.04)); g.gain.linearRampToValueAtTime(0, t + dur / rate); }
+    g.connect(this._out(pan));
+    if (verb) { const v = ctx.createGain(); v.gain.value = verb; g.connect(v).connect(this.verbIn); }
+    s.start(t, offset, dur ? dur + 0.01 : undefined);
+    return b.duration / rate;
+  }
+  // One footfall (or one push through the grass) cut from a longer foley clip.
+  slice(name, o = {}) {
+    const sl = SLICES[name];
+    if (!sl?.length) return false;
+    const [offset, dur] = sl[(Math.random() * sl.length) | 0];
+    return this.play(name, { ...o, offset, dur });
+  }
+
+  // A voice line, by the exact subtitle text. Returns its length in seconds, or 0 if there is none.
+  speak(text, opts = {}) {
+    const l = this.lines?.[text];
+    const b = l && this.vo[l.id];
+    return b ? this.play(null, { buffer: b, vol: 1, ...opts }) || 0 : 0;
+  }
+  // A whispered line, picked at random, close to one ear.
+  whisper(pan = 0.9) {
+    const ids = Object.values(this.lines ?? {}).filter((l) => l.who === 'WHISPER' && this.vo[l.id]);
+    if (!ids.length) return false;
+    let l; do l = ids[(Math.random() * ids.length) | 0]; while (ids.length > 1 && l.id === this.lastWhisper);
+    this.lastWhisper = l.id;
+    return this.play(null, { buffer: this.vo[l.id], vol: 1.5, pan, verb: 0.12 });
   }
 
   suspend() { if (this.ready) this.ctx.suspend(); }
@@ -168,6 +245,8 @@ export class Audio {
   // A footstep on wet ground: a dull thud and a splash. `pitch` shifts it (another walker).
   step(vol = 0.3, pitch = 1, gravel = false) {
     if (!this.ready) return;
+    if (gravel && this.slice('gravel', { vol: vol * 1.5, rate: pitch })) return;
+    if (!gravel) this.slice('gravel', { vol: vol * 0.6, lp: 1200, rate: pitch * 0.85 });   // wet tarmac: grit under a boot
     this.burst({ freq: 190 * pitch, dur: 0.11, vol: vol * 0.9 });
     this.burst({ freq: (gravel ? 1700 : 2600) * pitch, type: 'bandpass', q: gravel ? 0.8 : 1.4, dur: gravel ? 0.2 : 0.14, vol: vol * (gravel ? 0.5 : 0.35), attack: 0.012, when: 0.015 });
   }
@@ -189,6 +268,7 @@ export class Audio {
   sip() { if (this.ready) { this.burst({ freq: 600, type: 'bandpass', q: 2, dur: 0.35, vol: 0.12, attack: 0.1 }); } }
   knock() {
     if (!this.ready) return;
+    if (this.play('knock', { vol: 1, lp: 2200 })) { this.play('knock', { vol: 0.9, lp: 2000, rate: 0.95, when: 0.9 }); return; }
     [0, 0.32, 0.64].forEach((w) => { this.burst({ freq: 140, dur: 0.18, vol: 0.9, when: w }); this.tone({ freq: 90, to: 60, dur: 0.15, vol: 0.3, when: w }); });
   }
   crash() {
@@ -200,6 +280,11 @@ export class Audio {
   // June in a mirror: a sour chord swells, a breath close by on the mirror's side, then the heart.
   sting(pan = 0) {
     if (!this.ready) return;
+    if (this.play('sting', { vol: 1.5, verb: 0.3 })) {
+      this.play('breath', { vol: 0.9, pan: pan * 0.8, when: 0.15, offset: 1.9, dur: 1.0 });   // the gasp, on the mirror's side
+      this.heartbeat(4, 1.2, 0.6);
+      return;
+    }
     this.tone({ freq: 311, to: 293, dur: 2.5, vol: 0.1, type: 'sawtooth' });
     this.tone({ freq: 440, to: 415, dur: 2.5, vol: 0.08, type: 'sawtooth' });
     this.burst({ freq: 300, dur: 2.5, vol: 0.2, attack: 0.8 });
@@ -210,6 +295,12 @@ export class Audio {
   // The woman on the verge is gone: a crack of static, a drop in the gut, and the ears ringing.
   vanish() {
     if (!this.ready) return;
+    if (this.play('vanish', { vol: 0.9, verb: 0.4 })) {
+      this.tone({ freq: 62, to: 26, dur: 1.1, vol: 0.45 });
+      this.tone({ freq: 3400, to: 3300, dur: 2.6, vol: 0.018, attack: 0.05 });
+      this.heartbeat(5, 0.9, 0.8);
+      return;
+    }
     this.burst({ freq: 2600, type: 'highpass', dur: 0.28, vol: 0.55 });
     this.burst({ freq: 900, type: 'bandpass', q: 0.8, dur: 0.18, vol: 0.35 });
     this.tone({ freq: 62, to: 26, dur: 1.1, vol: 0.55 });
@@ -223,6 +314,7 @@ export class Audio {
     let t = when;
     for (let i = 0; i < n; i++) {
       const v = 0.5 * (1 - i / (n + 1));
+      if (this.play('heartbeat', { vol: v * 1.1, lp: 500, when: t })) { t += gap + i * 0.12; continue; }
       this.tone({ freq: 58, to: 40, dur: 0.16, vol: v, when: t });
       this.burst({ freq: 90, dur: 0.1, vol: v * 0.6, when: t });
       this.tone({ freq: 50, to: 36, dur: 0.14, vol: v * 0.6, when: t + 0.22 });
@@ -242,12 +334,15 @@ export class Audio {
     if (!this.ready) return;
     const side = Math.random() < 0.5 ? -1 : 1;
     if (kind === 'knock') {          // something knocking inside the box behind the cab
+      if (this.play('knock', { lp: 900, vol: 1.6 })) { this.play('knock', { lp: 800, vol: 1.4, rate: 0.93, when: 1.3 }); [0, 1.3].forEach((w) => this.tone({ freq: 70, to: 50, dur: 0.16, vol: 0.5, when: w })); return; }
       [0, 0.7, 1.4].forEach((w) => { this.burst({ freq: 110, dur: 0.2, vol: 1, when: w }); this.tone({ freq: 70, to: 50, dur: 0.16, vol: 0.634, when: w }); });
     } else if (kind === 'roof') {    // a heavy thud on the cab roof, then something dragging across it
+      if (this.play('thud', { lp: 1400, vol: 1 })) { this.tone({ freq: 80, to: 45, dur: 0.3, vol: 0.6 }); this.play('scrape', { lp: 2600, vol: 0.45, rate: 0.75, when: 0.4, pan: side * 0.5 }); return; }
       this.burst({ freq: 160, dur: 0.3, vol: 1 });
       this.tone({ freq: 80, to: 45, dur: 0.3, vol: 0.728 });
       this.burst({ freq: 520, type: 'bandpass', q: 2.5, dur: 1.4, vol: 0.7, attack: 0.5, when: 0.35, pan: side * 0.5 });
     } else if (kind === 'whisper') { // a whisper right at one ear
+      if (this.whisper(side * 0.9)) return;
       let t = 0;
       for (let i = 0; i < 7 + Math.random() * 5; i++) {
         const syl = 0.06 + Math.random() * 0.12;
@@ -255,9 +350,11 @@ export class Audio {
         t += syl + (Math.random() < 0.2 ? 0.2 : 0.02);
       }
     } else if (kind === 'wail') {    // far off in the trees, a woman's voice, or the wind
+      if (this.play('wail', { lp: 1300, vol: 0.45, rate: 0.85, pan: side * 0.7, verb: 1.2 })) return;
       this.tone({ freq: 880, to: 600, dur: 3.2, vol: 0.238, type: 'triangle', attack: 0.9, pan: side * 0.7 });
       this.tone({ freq: 884, to: 604, dur: 3.2, vol: 0.173, type: 'sine', attack: 1.1, pan: side * 0.7 });
     } else if (kind === 'creak') {   // the cab groans
+      if (this.play('creak', { lp: 2500, vol: 0.8, rate: 0.7 })) { this.tone({ freq: 95, to: 72, dur: 1.3, vol: 0.25, type: 'sawtooth', attack: 0.3 }); return; }
       this.tone({ freq: 95, to: 72, dur: 1.3, vol: 0.432, type: 'sawtooth', attack: 0.3 });
       this.burst({ freq: 380, type: 'bandpass', q: 6, dur: 1.2, vol: 0.576, attack: 0.3 });
     }
@@ -266,12 +363,17 @@ export class Audio {
   // Long grass against his legs and sleeves as he pushes through (or as something else does).
   grass(vol = 0.3, pan = 0, pitch = 1) {
     if (!this.ready) return;
+    if (this.slice('grass', { vol: Math.min(1.5, vol * 2.2), pan, rate: pitch })) return;
     this.burst({ freq: 4200 * pitch, type: 'bandpass', q: 0.7, dur: 0.34, vol: vol * 0.55, attack: 0.09, pan });
     this.burst({ freq: 1100 * pitch, type: 'bandpass', q: 1.1, dur: 0.22, vol: vol * 0.3, attack: 0.05, when: 0.05, pan });
   }
   // A boot on old porch boards: hollow, and one of them gives.
   boards(vol = 0.3) {
     if (!this.ready) return;
+    if (this.slice('footsteps_wood', { vol: vol * 2.4, rate: 0.9, verb: 0.15 })) {
+      if (Math.random() < 0.35) this.play('creak', { vol: vol * 0.6, rate: 1.4, offset: 0.4, dur: 0.5 });
+      return;
+    }
     this.burst({ freq: 130, dur: 0.16, vol: vol * 1.2 });
     this.tone({ freq: 96, to: 70, dur: 0.14, vol: vol * 0.6 });
     if (Math.random() < 0.35) this.tone({ freq: 620 + Math.random() * 200, to: 540, dur: 0.18, vol: vol * 0.05, type: 'sawtooth', attack: 0.04, when: 0.04 });
@@ -279,6 +381,7 @@ export class Audio {
   // A door on a dry hinge, moving slowly.
   doorCreak(vol = 0.3, pan = 0, dur = 1.1) {
     if (!this.ready) return;
+    if (this.play('doorcreak', { vol: vol * 1.4, pan, rate: Math.min(1.5, Math.max(0.6, 1.88 / dur)), verb: 0.35 })) return;
     const f = 300 + Math.random() * 120;
     this.tone({ freq: f, to: f * 1.5, dur, vol: vol * 0.1, type: 'sawtooth', attack: dur * 0.3, pan });
     this.tone({ freq: f * 2.02, to: f * 2.7, dur: dur * 0.8, vol: vol * 0.04, type: 'square', attack: dur * 0.3, pan, when: dur * 0.15 });
@@ -287,6 +390,7 @@ export class Audio {
   // The same door, shut hard, some way off.
   slam(vol = 0.8, pan = 0) {
     if (!this.ready) return;
+    if (this.play('slam', { vol, pan, verb: 0.7 })) { this.tone({ freq: 84, to: 44, dur: 0.45, vol: vol * 0.4, pan }); return; }
     this.burst({ freq: 210, dur: 0.5, vol: vol * 1.2, pan });
     this.tone({ freq: 84, to: 44, dur: 0.45, vol: vol * 0.7, pan });
     this.burst({ freq: 1800, type: 'bandpass', q: 2, dur: 0.09, vol: vol * 0.5, pan });
@@ -295,6 +399,7 @@ export class Audio {
   // A footfall on a floor overhead.
   thump(vol = 0.6, pan = 0, when = 0) {
     if (!this.ready) return;
+    if (this.slice('footsteps_wood', { vol: vol * 2.2, pan, when, lp: 600, rate: 0.8, verb: 0.3 })) { this.tone({ freq: 66, to: 42, dur: 0.22, vol: vol * 0.4, when, pan }); return; }
     this.burst({ freq: 95, dur: 0.24, vol, when, pan });
     this.tone({ freq: 66, to: 42, dur: 0.22, vol: vol * 0.55, when, pan });
     this.burst({ freq: 700, type: 'bandpass', q: 5, dur: 0.12, vol: vol * 0.08, when: when + 0.05, pan });        // dust, a board settling
@@ -308,6 +413,7 @@ export class Audio {
   // One ring of an old telephone bell: two strokes of a clapper on two gongs.
   ring(vol = 0.5, pan = 0) {
     if (!this.ready) return;
+    if (this.play('phone', { vol: vol * 0.9, pan, verb: 0.25 })) return;
     for (const start of [0, 0.62]) {
       for (let t = 0; t < 0.42; t += 0.045) {
         this.tone({ freq: 1310, dur: 0.07, vol: vol * 0.085, type: 'triangle', when: start + t, pan });

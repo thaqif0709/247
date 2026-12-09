@@ -5,16 +5,16 @@ export const BEATS = [
   // ---- The depot to Lim's (KM 108 to 110.2: about a minute and a half) ----
   {
     id: 'intro', when: (g) => g.time > 3,
-    say: [['MARGE', "Evening, hon. Route 9 tonight. Three drops on the manifest, all on the left. Roads are slick, so take it slow."]],
+    say: [['MARGE', "Well, evenin', hon. Route 9 tonight. You've got three drops on the manifest, all on the left. Roads are slick as anything, so you take it slow, alright?"]],
   },
   {
     id: 'coffee', when: (g) => g.dist > 280,
-    say: [['MARGE', "Coffee machine's broke again. There's a thermos on the dash. Three cups, so make 'em last."]],
+    say: [['MARGE', "Oh, and the coffee machine's broke again, can you believe it? There's a thermos on the dash. Three cups, so make 'em last, sugar."]],
     hint: 'C  drink coffee when you get drowsy',
   },
   {
     id: 'radio-hint', when: (g) => g.dist > 560,
-    say: [['MARGE', "Quiet out there tonight. Put the radio on if you get sleepy."]],
+    say: [['MARGE', "Sure is quiet out there tonight. You put the radio on if you get sleepy, hon."]],
     hint: 'R  radio',
   },
   {
@@ -38,7 +38,7 @@ export const BEATS = [
   },
   {
     id: 'drop1-near', when: (g) => g.km >= 109.78 && g.km < 110.15 && g.dropsDone === 0,
-    say: [['MARGE', "That's Lim's store coming up on your left, hon. He'll be long asleep. Parcel goes through the slot by the shutter."]],
+    say: [['MARGE', "That's Lim's store comin' up on your left, hon. He'll be long asleep by now. Parcel goes through the slot by the shutter."]],
     hint: "Night 1 · drop 1 of 3 · Lim's Sundry Store · on the left",
   },
 
@@ -48,7 +48,7 @@ export const BEATS = [
     // on her board too.
     id: 'leg2-knock', when: (g) => g.dropsDone === 1 && g.km >= 110.6 && g.km < 110.85 && !g.auto,
     run: (g) => { g.creep('knock'); g.dread = Math.max(g.dread, 0.6); },
-    say: [['MARGE', "Ray, I've got a door light on your box. On, then off. You latch it at Lim's?"]],
+    say: [['MARGE', "Ray? I've got a door light on your box. On, then off. You did latch it at Lim's, didn't you?"]],
   },
   {
     // The radio comes alive on its own, whether it is switched on or not. A woman's voice, no name.
@@ -59,7 +59,7 @@ export const BEATS = [
   },
   {
     id: 'drop2-near', when: (g) => g.dropsDone === 1 && g.km >= 111.18 && g.km < 111.65,
-    say: [['MARGE', "Hon? Lost you there for a second. Next one's a house set back off the road. Ashby. Path's a bit overgrown, and nobody's answered that door in years, so leave it on the porch."]],
+    say: [['MARGE', "Hon? Lost you there for a second. Next one's a house set back off the road. The Ashby place. Path's a little overgrown, and nobody's answered that door in years, so just leave it on the porch."]],
     hint: 'Night 1 · drop 2 of 3 · Ashby House · on the left, behind the long grass',
   },
 
@@ -83,15 +83,15 @@ export const BEATS = [
   },
   {
     id: 'drop3-near', when: (g) => g.dropsDone === 2 && g.km >= 112.74 && g.km < 113.15,
-    say: [['MARGE', "Last one, hon. Old Calder petrol station on your left, shut since before my time. Drop box by the kiosk door, then you're done."]],
+    say: [['MARGE', "Last one, hon. Old Calder petrol station on your left. Been shut since before my time. Drop box is by the kiosk door, and then you're all done."]],
     hint: 'Night 1 · drop 3 of 3 · Calder Petrol Station · on the left',
   },
 ];
 
 export const CRASH_LINES = [
-  "You okay, hon? Sounded like you drifted off there.",
+  "You okay, hon? Sounded like you drifted off on me there.",
   "Hon? ...You there? Line went dead for a second.",
-  "You keep going quiet on me, Ray.",
+  "You keep goin' quiet on me, Ray. Talk to me.",
 ];
 
 export class Subtitles {
@@ -103,7 +103,8 @@ export class Subtitles {
   hint(text, seconds = 7) { this.hintEl.textContent = text; this.hintEl.style.opacity = 1; this.hintT = seconds; }
   get speaking() { return !!this.current; }
 
-  // onStart(line, seconds) is called as each line begins, so audio can play.
+  // onStart(line, seconds) is called as each line begins, so audio can play. If it returns the
+  // length of a recorded line, the subtitle stays up for that long.
   update(dt, onStart) {
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) this.hintEl.style.opacity = 0; }
     if (!this.current && this.queue.length) {
@@ -113,7 +114,8 @@ export class Subtitles {
       this.current = c;
       this.whoEl.textContent = c.who ? c.who + ': ' : '';
       this.whoEl.dataset.who = c.who;
-      onStart?.(c, c.duration - 0.8);
+      const real = onStart?.(c, c.duration - 0.8);
+      if (real) c.duration = Math.max(1, real - 0.6);   // a recorded line: stay up as long as it lasts
     }
     if (this.current) {
       const c = this.current;

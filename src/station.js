@@ -380,7 +380,7 @@ export function buildCalderStation(place) {
 
     // What Marge says when the scan comes in, if anything out of the ordinary happened.
     doneLine() {
-      return st.answered ? "A phone? Hon, that station's had no line since the day it shut. ...Just come on home." : null;
+      return st.answered ? "A phone? Hon, that station's had no line since the day it shut. ...Just come on home, okay?" : null;
     },
   };
 }

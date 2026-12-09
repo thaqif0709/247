@@ -65,7 +65,10 @@ The cab's switches (F, H, R, Q, C) do nothing while you're out of the cab.
 | `src/pixel.js` | Pixel-art pass: renders at 240 px tall, Bayer-dithers onto a palette, keeps strong colours as accents; also draws eyelids, blackouts and glare |
 | `src/rain.js` | Falling rain streaks |
 | `src/traffic.js` | Rare oncoming cars |
-| `src/audio.js` | All sound generated with Web Audio: engine, rain, wipers, radio, Marge's voice (placeholder), drone, knocks, footsteps, the shop's buzzing tube, the scanner, long grass, porch boards, a door on a dry hinge, a telephone bell |
+| `src/audio.js` | Sound. Engine, rain, wipers, radio song, drone, the shop's buzzing tube and the scanner are synthesised with Web Audio; scares and foley play recorded clips from `audio/`, falling back to synthesised versions until they load. Also plays the voice lines |
+| `audio/sfx/` | Recorded effects (CC0, from Freesound): knocks, roof thud and drag, wail, creaks, jumpscare sting, heartbeat, door creak and slam, footsteps on boards and gravel, long grass, payphone bell, radio static. `slices.js` says where single footfalls start |
+| `audio/vo/` | Voice lines made with Chatterbox TTS, one MP3 per subtitle, plus June's whispers. `lines.json` maps each subtitle's text to its clip |
+| `audio/CREDITS.md` | Where every sound and voice came from |
 | `src/story.js` | Night 1 script beats and subtitles |
 | `src/hands.js` | Ray's hands: one sculpted mesh per hand (bones blended in a distance field, then meshed), fingers wrapped round the rim |
 | `fonts/` | Press Start 2P and VT323 pixel fonts (SIL Open Font License) |
@@ -77,7 +80,8 @@ The cab's switches (F, H, R, Q, C) do nothing while you're out of the cab.
 - **June** appears once, after KM 109.15, the first time you check a mirror. She's never there when you look directly.
 - **On the way to Lim's** (about 1½ minutes at full speed): Marge's briefing, the coffee and radio hints, the news on the radio if it is on, a woman in white with long black hair on the left verge ahead who is gone before you reach her, or the moment you blink, and the clock jumping to 2:47.
 - **The clock** sticks at 2:47 for a few seconds later in the drive.
-- **Sound:** when the woman on the verge vanishes there is a crack of static, a drop in the gut, ringing ears and a heartbeat. June in a mirror brings a sour chord, a breath on that side and a heartbeat. The 2:47 clock comes with electrical hum and crackle. Every 18–40 s on the open road something happens that you only hear: a knock from the box behind, a thud and a drag on the roof, a whisper at one ear, a wail in the trees, or the cab groaning. Never during a delivery, never the same one twice running.
+- **Voices:** every line is spoken. Marge comes through a dispatch handset, the news through the AM radio, and June's voice through the radio as a thin, warbling signal. The subtitle stays up as long as the line lasts.
+- **Sound:** when the woman on the verge vanishes there is a crack of static, a drop in the gut, ringing ears and a heartbeat. June in a mirror brings a sour chord, a breath on that side and a heartbeat. The 2:47 clock comes with electrical hum and crackle. Every 18–40 s on the open road something happens that you only hear: a knock from the box behind, a thud and a drag on the roof, June whispering at one ear (*Ray...*, *you didn't stop*, *I'm right behind you*), a wail in the trees, or the cab groaning. Never during a delivery, never the same one twice running.
 - **Looking around the cab:** the radio overhead, the wiper and light stalks, the driver's window, the thermos, the rules card and the mirrors all show a prompt when you look at them.
 - **Windscreen water:** small drops stick; bigger ones slide down in fits and starts, swallowing drops in their path and leaving a trail. At speed the wind pushes them up the glass. The wipers clear what they sweep.
 - **Streetlights:** short stretches of orange sodium lamps, some flickering or dead, then darkness again.
