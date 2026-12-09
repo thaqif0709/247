@@ -233,6 +233,30 @@ function updateTasks() {
   }
 }
 
+// Lane assist: how strongly to take the wheel (k, 0..1) and where to steer it. Full while
+// focusing; otherwise only near an edge, judged on where the lorry will be in ~0.7 s.
+const EDGE_START = 2.4, EDGE_FULL = 3.1;   // |lateral| in metres; the shoulder starts at 3.4
+function laneAssist(dt) {
+  g.latV = g.prevLat === undefined ? 0 : (g.lat - g.prevLat) / Math.max(dt, 1e-3);
+  g.prevLat = g.lat;
+  if (g.speed < 1 || g.auto || g.transit || g.onFoot) { g.assistK = 0; return { k: 0, steer: 0 }; }
+  const ahead = g.lat + THREE.MathUtils.clamp(g.latV, -6, 6) * 1.1;
+  const focusing = keys.Focus || keys.Space;
+  const edge = THREE.MathUtils.clamp((Math.max(Math.abs(g.lat), Math.abs(ahead)) - EDGE_START) / (EDGE_FULL - EDGE_START), 0, 1);
+  const k = focusing ? 1 : edge;
+  // Steer for a point down the road, back toward our lane (the same law the test autopilot uses).
+  const want = roadYaw(g.s + 15) + (g.lat - LANE) * 0.08;
+  const steer = THREE.MathUtils.clamp((want - g.yaw) * 6 - g.steer * 0.5, -1, 1);
+  // Rumble strip: a buzz through the cab while the edge assist is pulling.
+  g.rumbleT = (g.rumbleT ?? 0) - dt;
+  if (!focusing && edge > 0.15 && g.rumbleT <= 0 && audio.ready) {
+    g.rumbleT = 0.09;
+    audio.burst({ freq: 70, dur: 0.07, vol: 0.35 * edge, pan: g.lat < 0 ? -0.6 : 0.6 });
+  }
+  g.assistK = k;
+  return { k, steer };
+}
+
 function drinkCoffee() {
   if (g.drink >= 0 || lorry.handsBusy) return;
   if (g.cups <= 0) { subs.hint('The thermos is empty.'); return; }
@@ -354,6 +378,12 @@ function step(dt) {
     const want = roadYaw(g.s + 15) + (g.lat - (g.autoLane ?? LANE)) * 0.08;
     target = THREE.MathUtils.clamp((want - g.yaw) * 6 - g.steer * 0.5, -1, 1);
   }
+  // Lane assist. Holding focus (Space / right mouse) keeps the lane for him, so the player can
+  // stare at a mirror or a sign as long as they like. And whenever the lorry is about to run
+  // off either edge of the road (drifting, dozing, or just looking away) the wheel is pulled
+  // back, with a rumble-strip buzz, before it gets there.
+  const assist = laneAssist(dt);
+  if (assist.k > 0 && !g.auto && !g.transit) target = THREE.MathUtils.lerp(target, assist.steer, assist.k);
   // Coming up on a drop: the lorry is pulled in for him (see autoPullIn).
   if (!g.auto && control) {
     const p = places.ahead(g.s, g.dropsDone);
@@ -364,10 +394,10 @@ function step(dt) {
   }
   const auto = g.auto && awake && !g.transit ? autoPullIn(g.auto) : null;
   if (auto) target = auto.steer;
-  if (target) g.steer = THREE.MathUtils.clamp(g.steer + target * dt * (g.drink >= 0 ? 0.55 : auto ? 1.5 : 1.2), -1, 1); // one hand while drinking
+  if (target) g.steer = THREE.MathUtils.clamp(g.steer + target * dt * (g.drink >= 0 && !assist.k ? 0.55 : auto ? 1.5 : assist.k ? 1.5 + 4 * assist.k : 1.2), -1, 1); // one hand while drinking
   else g.steer -= Math.sign(g.steer) * Math.min(Math.abs(g.steer), dt * 1.8);
   // Fatigue drift: the lorry wanders when Ray is tired.
-  const drift = g.auto ? 0 : g.fatigue > 0.45 ? Math.sin(g.time * 0.41) * Math.sin(g.time * 0.17 + 1.3) * (g.fatigue - 0.45) * 0.55 : 0;
+  const drift = (g.auto ? 0 : g.fatigue > 0.45 ? Math.sin(g.time * 0.41) * Math.sin(g.time * 0.17 + 1.3) * (g.fatigue - 0.45) * 0.55 : 0) * (1 - assist.k);
   const steer = THREE.MathUtils.clamp(g.steer + drift, -1, 1);
 
   // Throttle and brakes. During a microsleep the foot stays where it was.
