@@ -103,7 +103,8 @@ export class Subtitles {
   hint(text, seconds = 7) { this.hintEl.textContent = text; this.hintEl.style.opacity = 1; this.hintT = seconds; }
   get speaking() { return !!this.current; }
 
-  // onStart(line, seconds) is called as each line begins, so audio can play.
+  // onStart(line, seconds) is called as each line begins, so audio can play. If it returns the
+  // length of a recorded line, the subtitle stays up for that long.
   update(dt, onStart) {
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) this.hintEl.style.opacity = 0; }
     if (!this.current && this.queue.length) {
@@ -113,7 +114,8 @@ export class Subtitles {
       this.current = c;
       this.whoEl.textContent = c.who ? c.who + ': ' : '';
       this.whoEl.dataset.who = c.who;
-      onStart?.(c, c.duration - 0.8);
+      const real = onStart?.(c, c.duration - 0.8);
+      if (real) c.duration = Math.max(1, real - 0.6);   // a recorded line: stay up as long as it lasts
     }
     if (this.current) {
       const c = this.current;

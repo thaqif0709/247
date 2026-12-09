@@ -76,7 +76,7 @@ const g = {
     if (audio.ready) for (let i = 0; i < 3; i++) audio.tone({ freq: 1400, to: 900, dur: 0.12, vol: 0.03, type: 'square', when: i * 0.18 });   // the phone's chime, bent
     lorry.nav.timer = 0;   // redraw now
   },
-  staticBurst() { audio.ready && audio.burst({ freq: 2500, type: 'bandpass', q: 0.6, dur: 1.2, vol: 0.4 }); },
+  staticBurst() { audio.ready && (audio.play('static', { vol: 0.9, offset: Math.random() * 9, dur: 1.2 }) || audio.burst({ freq: 2500, type: 'bandpass', q: 0.6, dur: 1.2, vol: 0.4 })); },
   creep(kind) { audio.creep(kind); this.lastCreep = kind; this.creepT = Math.max(this.creepT, 14); },
 };
 function placeOnLane(s) {
@@ -1006,9 +1006,15 @@ function frame(now) {
   last = now;
   if (!g.paused) {
     step(dt);
+    // Each subtitle plays its recorded line (the radio only if it is on); the old babble stands in
+    // for any line without a recording. Returns the line's length so the subtitle waits for it.
     subs.update(dt, (line, seconds) => {
+      if (line.who === 'RADIO' && !g.radio) return 0;
+      const real = audio.ready ? audio.speak(line.text) : 0;
+      if (real) return real;
       if (line.who === 'MARGE') audio.voice(seconds, 1);
-      else if (line.who === 'RADIO' && g.radio) audio.voice(seconds, 0.8);
+      else if (line.who === 'RADIO') audio.voice(seconds, 0.8);
+      return 0;
     });
     // On foot: how far he is from the cab, and how close to anything that hums.
     const live = places.near(g.s);
