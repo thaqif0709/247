@@ -58,6 +58,29 @@ export function kit(local) {
   return { colliders, mat, box, solid, picture };
 }
 
+// Lights for places come from a fixed pool made once at the start, and go back to it when the
+// place is thrown away. In three.js a change in the number (or kind) of lights in the scene
+// recompiles every shader: a stall of half a second. A pooled light is never added, removed or
+// hidden; one not in use just has intensity 0.
+const pool = { scene: null, free: [], taken: null };
+export function initLightPool(scene, n) {
+  pool.scene = scene;
+  for (let i = 0; i < n; i++) { const l = new THREE.PointLight(0xffffff, 0, 1, 2); l.position.set(0, -50, 0); scene.add(l); pool.free.push(l); }
+}
+// In a builder, instead of new THREE.PointLight(...). Add it to the place like any light.
+export function borrowLight(color, intensity, distance, decay) {
+  let l = pool.free.pop();
+  if (!l) { console.warn('place light pool is empty: raise its size'); l = new THREE.PointLight(); }
+  l.color.set(color); l.intensity = intensity; l.distance = distance; l.decay = decay;
+  l.position.set(0, 0, 0);
+  pool.taken?.push(l);
+  return l;
+}
+export function collectLights(build) { pool.taken = []; const out = build(); const lights = pool.taken; pool.taken = null; return [out, lights]; }
+export function returnLights(lights) {
+  for (const l of lights) { l.intensity = 0; pool.scene.add(l); l.position.set(0, -50, 0); pool.free.push(l); }
+}
+
 // A soft round glow for sprites.
 export function haloTexture(stops = [[0, 1], [0.28, 0.8], [0.62, 0.22], [1, 0]]) {
   const t = texture(32, 32, (g) => {

@@ -137,12 +137,12 @@
  "You didn't stop.": {
   "id": "whisper_27",
   "who": "WHISPER",
-  "dur": 1.63
+  "dur": 1.66
  },
  "It's so cold.": {
   "id": "whisper_28",
   "who": "WHISPER",
-  "dur": 2.23
+  "dur": 2.26
  },
  "Stop the lorry.": {
   "id": "whisper_29",
@@ -152,7 +152,7 @@
  "I'm right behind you.": {
   "id": "whisper_30",
   "who": "WHISPER",
-  "dur": 1.97
+  "dur": 1.94
  },
  "Why didn't you stop?": {
   "id": "whisper_31",
@@ -162,11 +162,36 @@
  "Help me.": {
   "id": "whisper_32",
   "who": "WHISPER",
-  "dur": 0.89
+  "dur": 1.06
  },
  "Two forty seven. It's always two forty seven.": {
   "id": "whisper_33",
   "who": "WHISPER",
-  "dur": 3.67
+  "dur": 3.7
+ },
+ "That's the night, hon. Nice and easy now. The north yard's about a kilometre up, you can't miss the lights.": {
+  "id": "marge_34",
+  "who": "MARGE",
+  "dur": 6.0
+ },
+ "Funny thing. Board says you've still got one more on, but I've only got three on my sheet. ...Don't you worry about it, hon.": {
+  "id": "marge_35",
+  "who": "MARGE",
+  "dur": 7.08
+ },
+ "That's you done, Ray. Leave the keys on the hook and go get some sleep. ...See you tomorrow night.": {
+  "id": "marge_36",
+  "who": "MARGE",
+  "dur": 5.54
+ },
+ "...why didn't you pick up?": {
+  "id": "voice_37",
+  "who": "???",
+  "dur": 1.97
+ },
+ "...I can still see your lights.": {
+  "id": "voice_38",
+  "who": "???",
+  "dur": 2.3
  }
 }

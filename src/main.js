@@ -17,6 +17,14 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'h
 renderer.setPixelRatio(1);
 renderer.setSize(innerWidth, innerHeight);
 $('game').appendChild(renderer.domElement);
+// Is the browser drawing with the graphics card, or in software on the CPU? Software renderers
+// say so in the renderer name; if it is one of them, the start screen asks for acceleration.
+{
+  const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) $('gpu-warn').hidden = false;
+  window.__gpu = name;
+}
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020405);
@@ -35,9 +43,9 @@ const subs = new Subtitles($('who'), $('line'), $('hint'));
 
 // June: a woman in a white dress with long black hair hanging over her face. The same figure
 // stands on the verge in the headlights, and (as June proper) only ever in the mirrors.
-function makeWoman(layer) {
+function makeWoman(layer, glow = 0x3a3a36) {
   const f = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, emissive: 0x3a3a36 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, emissive: glow });
   const skin = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8, emissive: 0x222220 });
   const hair = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1 });
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); f.add(m); return m; };
@@ -70,7 +78,7 @@ const g = {
   get dist() { return this.s - this.startS; },
   get km() { return kmAt(this.s); },
   clockGlitch(sec) { this.glitchT = sec; this.dread = Math.max(this.dread, 0.6); audio.glitchBuzz(sec); },
-  vergeFigure() { this.figureS = this.s + 95; },
+  vergeFigure() { this.figureS = this.s + 165; this.figureSeen = false; },
   gpsGlitch(sec) {
     this.gpsGlitchT = sec; this.dread = Math.max(this.dread, 0.5);
     if (audio.ready) for (let i = 0; i < 3; i++) audio.tone({ freq: 1400, to: 900, dur: 0.12, vol: 0.03, type: 'square', when: i * 0.18 });   // the phone's chime, bent
@@ -78,6 +86,9 @@ const g = {
   },
   staticBurst() { audio.ready && (audio.play('static', { vol: 0.9, offset: Math.random() * 9, dur: 1.2 }) || audio.burst({ freq: 2500, type: 'bandpass', q: 0.6, dur: 1.2, vol: 0.4 })); },
   creep(kind) { audio.creep(kind); this.lastCreep = kind; this.creepT = Math.max(this.creepT, 14); },
+  // The Calder payphone, rung and never answered, rings him on the phone on his dash instead.
+  phoneCall() { this.call = { t: 0, rings: 0, state: 'ringing' }; this.dread = Math.max(this.dread, 0.7); },
+  calderUnanswered: false, call: null, ending: null, deliveredAt: {},
 };
 function placeOnLane(s) {
   const p = roadPoint(s, LANE);
@@ -205,7 +216,7 @@ function updateHud() {
 const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 let tasksKey = '', fatigueShown = -1;
 function updateTasks() {
-  const tonight = PLACES.filter((p) => p.night === 1).sort((a, b) => a.drop - b.drop);
+  const tonight = PLACES.filter((p) => p.night === 1 && !p.end).sort((a, b) => a.drop - b.drop);
   const stage = g.drop?.place?.def && g.dropsDone < g.drop.place.def.drop ? g.drop.stage : null;
   const key = [$('start').hidden, g.dropsDone, stage, tonight.length].join();
   if (key !== tasksKey) {
@@ -221,7 +232,8 @@ function updateTasks() {
       }
       return html;
     });
-    if (tonight.length && g.dropsDone >= tonight[tonight.length - 1].drop) items.push('<li class="now"><span>Drive on. Do not stop.</span><i></i></li>');
+    const yard = PLACES.find((p) => p.night === 1 && p.end);
+    if (tonight.length && g.dropsDone >= tonight[tonight.length - 1].drop) items.push(`<li class="now"><span>Back to the north yard. Do not stop.</span><i>${yard ? 'KM ' + yard.km.toFixed(1) : ''}</i></li>`);
     $('tasks-list').innerHTML = items.join('');
   }
   // Fatigue: pale while awake, amber once he starts drifting, red and flickering near sleep.
@@ -425,7 +437,7 @@ function step(dt) {
   // Delivery places: on a forecourt the verge is somewhere to park, not a ditch.
   const here = places.at(g.s, g.lat);
   const z = here?.zone;
-  g.pullIn = here && g.dropsDone < here.def.drop && g.s > z.s0 && g.s < z.s1 && g.lat > z.d0 && g.lat < z.d1 ? here : null;
+  g.pullIn = here && !here.def.end && g.dropsDone < here.def.drop && g.s > z.s0 && g.s < z.s1 && g.lat > z.d0 && g.lat < z.d1 ? here : null;
   g.canExit = !!g.pullIn && g.speed < 0.5 && awake && !g.transit && (!g.auto || g.auto.parked) && !lorry.handsBusy && g.drink < 0;
 
   // Crashes: off the road (or into the shop front), or into another car.
@@ -467,6 +479,8 @@ function step(dt) {
   updateJune(dt);
   updateFigure();
   updateCreeps(dt);
+  updateCall(dt);
+  updateEnding(dt);
 
   traffic.update(dt, g.s);
   road.update(g.s, g.time);
@@ -578,6 +592,7 @@ function getOut() {
 
 function getIn() {
   if (g.transit) return;
+  marker.visible = false;
   // From where he stands, up over the step and into the seat.
   const from = lorry.group.worldToLocal(foot.rig.position.clone());
   g.transit = { kind: 'in', phase: 'climb', t: 0, last: 0, cam: true, dyaw: 0, dpitch: 0,
@@ -639,6 +654,7 @@ function placeClimb(tr, t) {
   foot.right.visible = lamp > 0.02;
   foot.right.position.set(0.25, -0.24 - (1 - lamp) * 0.3, -0.46);
   foot.beam.intensity = foot.torchOn ? 90 * lamp : 0;
+  foot.syncBeam();
 }
 
 // The climb itself, down or up.
@@ -705,7 +721,7 @@ function backInCab() {
     g.auto = null;   // the lorry is his again
     g.dread = Math.max(g.dread, 0.5);
     const def = d.place.def, last = def.drop >= DROPS_PER_NIGHT, next = PLACES.find((p) => p.night === def.night && p.drop === def.drop + 1);
-    subs.hint(last ? `Night ${def.night} deliveries done. Pull out and drive on. More nights come in a later build.`
+    subs.hint(last ? `Night ${def.night} deliveries done. Pull out and drive on to the north yard${next ? `, KM ${next.km.toFixed(1)}` : ''}.`
       : `Drop ${def.drop} of ${DROPS_PER_NIGHT} done. Pull out and drive on: ${next ? next.name + `, KM ${next.km.toFixed(1)}` : 'the next one'}.`, 9);
     for (const line of DONE_LINES[def.drop - 1]?.(g, d) ?? ["Got your scan, hon."]) subs.say('MARGE', line);
     const extra = d.place.doneLine?.(g);
@@ -749,6 +765,33 @@ function footTargets() {
   list.push({ p: at(new THREE.Vector3(1.3, 0, 0.1), lorry.group), reach: 1.7, label: 'Get in', use: getIn });
   return list;
 }
+// Where to go next on foot: a small amber chevron bobbing over it. The back of the lorry for
+// the parcel, then the drop, then the cab door. Seen through grass and walls, and the same size
+// at any distance; gone once he is close enough to use it.
+const marker = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  const x = c.getContext('2d');
+  const chevron = (col, o) => { x.fillStyle = col; x.beginPath(); x.moveTo(2 - o, 4 - o); x.lineTo(14 + o, 4 - o); x.lineTo(8, 13 + o); x.closePath(); x.fill(); };
+  chevron('#1a1410', 1.5); chevron('#ffb43a', 0);
+  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, transparent: true }));
+  m.scale.set(0.065, 0.065, 1); m.renderOrder = 10; m.visible = false;
+  scene.add(m);
+  return m;
+})();
+function updateMarker() {
+  const d = g.drop;
+  marker.visible = false;
+  if (!d || !g.onFoot || g.fade) return;
+  const goal = d.stage === 'out' ? lorry.group.localToWorld(v1.set(0, 0, 11.4))
+    : d.stage === 'carrying' ? d.place.local.localToWorld(v1.copy(d.place.slot))
+    : d.stage === 'back' ? lorry.group.localToWorld(v1.set(1.3, 0, 0.1)) : null;
+  if (!goal) return;
+  const dist = Math.hypot(goal.x - foot.pos.x, goal.z - foot.pos.z);
+  if (dist < 2.6) return;
+  marker.position.set(goal.x, 1.9 + Math.sin(g.time * 3.2) * 0.12, goal.z);
+  marker.visible = true;
+}
 function takeParcel() {
   g.drop.stage = 'carrying';
   foot.setCarrying(true);
@@ -760,6 +803,7 @@ function deliver() {
   d.stage = 'back'; d.steps = 0; d.refYaw = foot.yaw;
   foot.setCarrying(false);
   audio.rustle(); audio.beep();
+  g.deliveredAt[def.drop] = clockText();
   $('scan-text').innerHTML = `<b>Delivered</b>\n${clockText()} AM\n${def.name}\nNight ${def.night} \u00b7 ${def.drop}/${DROPS_PER_NIGHT}`;
   $('scanner').hidden = false;
   g.scanT = 5;
@@ -768,6 +812,7 @@ function deliver() {
 
 function stepFoot(dt) {
   const d = g.drop;
+  updateMarker();
   const walking = !g.fade && foot.update(dt, keys, d.solids, d.bounds);
   const fwd = foot.forward(v2);
 
@@ -872,8 +917,64 @@ function updateNav(dt, speed = g.speed) {
     lorry.nav.update(dt, { s, x: p.x, z: p.z, yaw: roadYaw(s) + 2.2, speed: 0, mins: 72 + g.time / 4, dest: { name: '41 Harrow Lane', s: s + 4 }, glitch: true });
     return;
   }
-  lorry.nav.update(dt, { s: g.s, x: g.x, z: g.z, yaw: g.yaw, speed, mins: 72 + g.time / 4, dest });
+  lorry.nav.update(dt, { s: g.s, x: g.x, z: g.z, yaw: g.yaw, speed, mins: 72 + g.time / 4, dest, call: g.call });
 }
+
+// The call. His own phone, on the dash, ringing with the old payphone's bell. Nobody touches
+// it; it answers itself. Breathing, then her, then the line goes dead.
+function updateCall(dt) {
+  const c = g.call;
+  if (!c) return;
+  const was = c.t; c.t += dt;
+  const hit = (at) => was < at && c.t >= at;
+  if (c.state === 'ringing') {
+    if (c.t >= c.rings * 2.4) { c.rings++; audio.ring(0.7, -0.25); lorry.nav.timer = 0; }
+    if (c.rings > 3 && c.t > 8.2) { c.state = 'open'; c.t = 0; audio.lampClick(0.6); g.dread = Math.max(g.dread, 0.8); lorry.nav.timer = 0; }
+  } else if (c.state === 'open') {
+    if (hit(0.6)) audio.lineBreath(2.4);
+    if (hit(3.2)) { subs.say('???', "...why didn't you pick up?"); subs.say('???', '...I can still see your lights.'); }
+    if (c.t > 3.6 && !subs.speaking && !c.dead) { c.dead = true; c.t = 0; audio.lineDead(); audio.heartbeat(4, 0.9, 0.5); g.dread = 1; g.gpsGlitch(1.6); }
+    if (c.dead && c.t > 1.6) { g.call = null; lorry.nav.timer = 0; }
+  }
+}
+
+// ---------- The end of the night ----------
+// Parked up in the north yard: Marge signs him off, the manifest comes up on its clipboard,
+// and while he reads it a fourth line writes itself in. Then black, and the end card.
+function updateEnding(dt) {
+  if (!g.ending && g.auto?.parked && g.auto.place.def.end) {
+    g.ending = { t: 0, stage: 0 };
+    subs.say('MARGE', "That's you done, Ray. Leave the keys on the hook and go get some sleep. ...See you tomorrow night.");
+  }
+  const e = g.ending;
+  if (!e) return;
+  e.t += dt;
+  if (e.stage === 0 && e.t > 2 && !subs.speaking) {
+    e.stage = 1; e.t = 0;
+    const drops = PLACES.filter((p) => p.night === 1 && !p.end).sort((a, b) => a.drop - b.drop);
+    $('manifest-list').innerHTML = drops.map((p) => `<li><span>${p.drop}. ${esc(p.name)}</span><i>\u2713 ${g.deliveredAt[p.drop] ?? ''}</i></li>`).join('');
+    $('manifest').hidden = false;
+    audio.rustle();
+  } else if (e.stage === 1 && e.t > 3.2) {
+    // Nobody wrote it. It writes itself.
+    e.stage = 2; e.t = 0;
+    $('manifest-list').insertAdjacentHTML('beforeend', '<li class="ink"><span>4. 41 Harrow Lane</span><i>2:47</i></li>');
+    if (audio.ready) { audio.play('sting', { vol: 0.9, verb: 0.4 }); audio.heartbeat(5, 0.9, 1); }
+    g.clockGlitch(3.4);
+    g.dread = 1;
+  } else if (e.stage === 2 && e.t > 6.5) {
+    e.stage = 3; e.t = 0;
+    $('manifest').style.opacity = 0;
+  } else if (e.stage === 3 && e.t > 1.4) {
+    e.stage = 4;
+    $('manifest').hidden = true;
+    $('endcard').hidden = false;
+    g.noPause = true;   // (letting go of the mouse is not a pause now)
+    document.exitPointerLock?.();
+    if (audio.ready) audio.out.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.8);
+  }
+}
+$('again').addEventListener('click', () => location.reload());
 
 function clockText() {
   const mins = 72 + Math.floor(g.time / 4); // starts at 1:12, one game minute every 4 seconds
@@ -889,11 +990,22 @@ function crash() {
 
 // A woman in white with long black hair on the left verge ahead, lit by the headlights. It is gone
 // when Ray gets close, or the moment he blinks.
-const figure = makeWoman(0);
+const figure = makeWoman(0, 0x8e8c84);   // (her dress catches the headlights: brighter than anything else on the verge)
+figure.scale.setScalar(1.08);
+{
+  // A pale haze about her, in the rain.
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const x = c.getContext('2d'), grd = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grd.addColorStop(0, 'rgba(255,255,255,0.9)'); grd.addColorStop(0.5, 'rgba(255,255,255,0.25)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = grd; x.fillRect(0, 0, 32, 32);
+  const haze = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color: 0xdfe6ea, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
+  haze.position.set(0, 1.05, 0); haze.scale.set(1.6, 2.6, 1);
+  figure.add(haze);
+}
 function updateFigure() {
   if (!g.figureS) { figure.visible = false; return; }
   const ahead = g.figureS - g.s;
-  if (ahead < 16 || (ahead < 60 && g.blinkT > 0) || g.micro > 0 || g.onFoot) {
+  if (ahead < 16 || (ahead < 45 && g.blinkT > 0) || g.micro > 0 || g.onFoot) {
     figure.visible = false; g.figureS = 0;
     if (ahead < 60) { g.dread = Math.max(g.dread, 0.7); audio.vanish(); }
     return;
@@ -902,6 +1014,12 @@ function updateFigure() {
   figure.position.set(p.x, 0, p.z);
   figure.rotation.y = roadYaw(g.figureS) + Math.PI * 0.92;   // facing the oncoming lorry, a little toward the road
   figure.visible = true;
+  // The first moment she is in the lights: a low swell under everything, so the eye goes there.
+  if (!g.figureSeen && ahead < 150) {
+    g.figureSeen = true;
+    g.dread = Math.max(g.dread, 0.5);
+    if (audio.ready) { audio.tone({ freq: 46, to: 58, dur: 2.6, vol: 0.32, attack: 1.2 }); audio.tone({ freq: 233, to: 220, dur: 2.4, vol: 0.05, type: 'sawtooth', attack: 1 }); }
+  }
 }
 
 // Now and then, on the open road, something you can hear but not see: a knock from the box
@@ -909,7 +1027,7 @@ function updateFigure() {
 // Never during a delivery, and never the same one twice running.
 const CREEPS = ['knock', 'roof', 'whisper', 'wail', 'creak'];
 function updateCreeps(dt) {
-  if (g.dist < 400 || g.auto || g.transit || g.crashT > 0 || g.micro > 0) return;
+  if (g.dist < 400 || g.auto || g.transit || g.crashT > 0 || g.micro > 0 || g.call || g.dropsDone >= DROPS_PER_NIGHT) return;   // (the drive home is quiet)
   g.creepT -= dt;
   if (g.creepT > 0) return;
   g.creepT = 18 + Math.random() * 22;
@@ -974,6 +1092,15 @@ function render() {
   if (!onFootCam) lorry.renderMirrors(renderer, scene);
   pixel.render(scene, camera);
 }
+// A place has just been built, out of sight up the road: compile its shaders now, for the
+// off-screen target the game draws into, so they are not compiled one by one, mid-drive, as
+// each part of it first comes into view.
+places.onBuilt = () => {
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(pixel.rt);
+  renderer.compile(scene, lorry.camera);
+  renderer.setRenderTarget(was);
+};
 
 // Is an oncoming car's lamp actually visible, or hidden by the forest on a bend?
 // The road is cut through trees, so if the straight line from us to the lamp strays

@@ -11,9 +11,10 @@
 import * as THREE from 'three';
 import { roadPoint, roadYaw, addClearZone, START_KM, KM, ROAD_HALF } from './road.js';
 import { Batch } from './batch.js';
-import { seeded, texture, ribbon } from './placekit.js';
+import { seeded, texture, ribbon, borrowLight, initLightPool, collectLights, returnLights } from './placekit.js';
 import { buildAshbyHouse } from './house.js';
 import { buildCalderStation } from './station.js';
+import { buildDepot } from './depot.js';
 
 const BUILD_AHEAD = 420;    // metres before a place at which it is built
 const KEEP_BEHIND = 260;    // metres past it at which it is thrown away
@@ -140,7 +141,7 @@ function buildLimsStore(place) {
   fridge.rotation.y = Math.PI / 2;
   local.add(fridge);
   box(0.7, 2.1, 1.4, mat(0x1a1d1e), FRONT - 1.06, 1.05, -2.6);
-  const chill = new THREE.PointLight(0xbfe6f0, 3, 5, 2);
+  const chill = borrowLight(0xbfe6f0, 3, 5, 2);
   chill.position.set(FRONT - 0.3, 1.5, -2.6);
   local.add(chill);
 
@@ -167,7 +168,7 @@ function buildLimsStore(place) {
   const tubeMat = new THREE.MeshBasicMaterial({ color: 0xdff4ee });
   box(0.07, 0.07, 1.25, tin, FRONT + 0.12, 2.5, 3.6);
   box(0.035, 0.035, 1.15, tubeMat, FRONT + 0.14, 2.44, 3.6);
-  const tube = new THREE.PointLight(0xcfe8e2, 0, 13, 1.6);
+  const tube = borrowLight(0xcfe8e2, 0, 13, 1.6);
   tube.position.set(FRONT + 0.6, 2.35, 3.6);
   local.add(tube);
   // Its glow carries through the rain: from up the road the shop is one cold, stuttering point.
@@ -464,7 +465,7 @@ function buildLimsStore(place) {
   boxGlow.position.set(POLE.x, POLE.h + 0.65, POLE.z);
   boxGlow.scale.set(13, 9, 1);
   local.add(boxGlow);
-  const boxLight = new THREE.PointLight(0xffe2b0, 22, 15, 1.6);
+  const boxLight = borrowLight(0xffe2b0, 22, 15, 1.6);
   boxLight.position.set(POLE.x + 0.6, POLE.h - 0.3, POLE.z - 0.5);
   local.add(boxLight);
   // The shop front's own light hanging in the wet air (it does not fade with the fog).
@@ -556,6 +557,12 @@ export const PLACES = [
     dropLabel: 'the drop box',
     build: buildCalderStation,
   },
+  {
+    // Not a delivery: the end of the night. The lorry pulls in and parks, and Night 1 is over.
+    id: 'north-yard', night: 1, drop: 4, end: true, name: 'Halloway Freight, north yard', km: 114.6,
+    half: 30, depth: 44,
+    build: buildDepot,
+  },
 ];
 export const DROPS_PER_NIGHT = 3;   // each night has three deliveries, in order
 
@@ -573,6 +580,7 @@ export class Places {
   constructor(scene) {
     this.scene = scene;
     this.built = new Map();   // id -> live place
+    initLightPool(scene, 4);  // enough for the busiest place (Lim's has three)
   }
 
   // Builds places coming up and throws away ones left behind.
@@ -580,7 +588,7 @@ export class Places {
     for (const def of PLACES) {
       const near = s > def.s - BUILD_AHEAD && s < def.s + KEEP_BEHIND;
       const live = this.built.get(def.id);
-      if (near && !live) this.built.set(def.id, this.build(def));
+      if (near && !live) { const p = this.build(def); this.built.set(def.id, p); this.onBuilt?.(p); }
       else if (!near && live) { this.dispose(live); this.built.delete(def.id); }
       else if (live) live.update(t, s);
     }
@@ -615,7 +623,9 @@ export class Places {
     // Where the cab comes to rest when the lorry pulls in: just past the shop, so the trailer
     // lies along the front of it.
     place.park = { s: def.s + 3, d: -8 };
-    Object.assign(place, def.build(place));
+    const [built, lights] = collectLights(() => def.build(place));
+    Object.assign(place, built);
+    place.lights = lights;
     this.scene.add(place.group);
     place.group.updateMatrixWorld(true);
     place.toWorld = (v) => place.local.localToWorld(v);
@@ -624,6 +634,7 @@ export class Places {
   }
 
   dispose(place) {
+    returnLights(place.lights);   // (before the traverse below, so they are not disposed)
     this.scene.remove(place.group);
     place.group.traverse((o) => {
       o.geometry?.dispose();

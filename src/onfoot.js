@@ -80,11 +80,14 @@ export class OnFoot {
     right.position.set(0.25, -0.24, -0.46);
     this.camera.add(right);
 
-    // The beam leaves from the lens and goes with the hand.
-    this.beam = new THREE.SpotLight(0xdfe8ff, 90, 38, 0.36, 0.55, 1.6);
-    this.beam.position.copy(aim).multiplyScalar(0.17);
-    this.beam.target.position.copy(aim).multiplyScalar(12);
-    right.add(this.beam, this.beam.target);
+    // The beam leaves from the lens and goes with the hand. The light itself stays in the scene
+    // and is never hidden, only dimmed to 0: in three.js a change in the number of visible lights
+    // recompiles every shader, a long stall. It follows two markers in the hand (syncBeam).
+    this.beam = new THREE.SpotLight(0xdfe8ff, 0, 38, 0.36, 0.55, 1.6);
+    scene.add(this.beam, this.beam.target);
+    this.beamFrom = new THREE.Object3D(); this.beamFrom.position.copy(aim).multiplyScalar(0.17);
+    this.beamTo = new THREE.Object3D(); this.beamTo.position.copy(aim).multiplyScalar(12);
+    right.add(this.beamFrom, this.beamTo);
 
     // Left arm: the parcel carried on the upturned palm and forearm, against his hip. With
     // nothing to carry the arm hangs out of view.
@@ -128,7 +131,15 @@ export class OnFoot {
     this.rig.visible = true;
     this.place();
   }
-  leave() { this.active = false; this.rig.visible = false; this.setCarrying(false); }
+  leave() { this.active = false; this.rig.visible = false; this.beam.intensity = 0; this.setCarrying(false); }
+  // Put the beam where the torch in his hand is pointing.
+  syncBeam() {
+    this.rig.updateMatrixWorld(true);
+    this.beam.position.setFromMatrixPosition(this.beamFrom.matrixWorld);
+    this.beam.target.position.setFromMatrixPosition(this.beamTo.matrixWorld);
+    this.beam.target.updateMatrixWorld();
+    if (!this.rig.visible || !this.right.visible) this.beam.intensity = 0;
+  }
 
   look(dx, dy) {
     this.yaw -= dx * 0.0022;
@@ -207,6 +218,7 @@ export class OnFoot {
     this.left.position.set(-0.2 - sway * 1.3, -0.2 - lag * 0.8, -0.66);
     this.left.rotation.set(0.1 + lag * 0.5, -0.6, -0.07 + sway * 0.9);
     this.beam.intensity = this.torchOn ? 90 : 0;
+    this.syncBeam();
     this.lens.material.color.setHex(this.torchOn ? 0xf2f6ff : 0x30343a);
   }
 }

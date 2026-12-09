@@ -23,7 +23,7 @@ export function pathZ(x) {
 
 // ---- Tall grass ------------------------------------------------------------------------------
 // One instanced tuft of long blades. It sways in the wind, and parts round anything that pushes
-// through it: `push` holds two such things, each (x, z, radius, strength) in world coordinates.
+// through it: `push` holds three such things, each (x, z, radius, strength) in world coordinates.
 function tallGrass(spots, rnd) {
   const pos = [], col = [], c = new THREE.Color();
   const tri = (a, b, d, ca, cb, cd) => {
@@ -44,12 +44,12 @@ function tallGrass(spots, rnd) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const wind = { value: 0 };
-  const push = [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)];
+  const push = [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)];
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind;
     shader.uniforms.uPush = { value: push };
-    shader.vertexShader = 'uniform float uWind;\nuniform vec4 uPush[2];\n' + shader.vertexShader.replace('#include <project_vertex>', `
+    shader.vertexShader = 'uniform float uWind;\nuniform vec4 uPush[3];\n' + shader.vertexShader.replace('#include <project_vertex>', `
       vec4 gw = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
         gw = instanceMatrix * gw;
@@ -65,7 +65,7 @@ function tallGrass(spots, rnd) {
       gw.x += (sin(uWind * 1.9 + ph) * 0.075 + sin(uWind * 5.3 + ph * 2.3) * 0.02) * bend * gust;
       gw.z += cos(uWind * 1.4 + ph * 1.7) * 0.05 * bend * gust;
       // Pushed aside, and down, by whatever is wading through.
-      for (int i = 0; i < 2; i++) {
+      for (int i = 0; i < 3; i++) {
         vec2 away = root.xz - uPush[i].xy;
         float dist = length(away);
         float k = uPush[i].w * (1.0 - smoothstep(uPush[i].z * 0.3, uPush[i].z, dist));
@@ -400,6 +400,8 @@ export function buildAshbyHouse(place) {
     left: -1,                              // seconds since the parcel was left (-1: not yet)
     thumped: false, slammed: false, figure: false, seenT: 0,
     track: [], follow: 0,                  // where he has walked (for what walks after him)
+    bangT: 0, kick: 0, kicks: [], quiet: false,       // the hammering on the inside of the door, once it is shut
+    runT: -1, runX: 0, runZ: 0, runDir: 1, runNext: 2.5,   // things running through the grass beside him
     time: 0,
   };
   const setPane = (on, figure = false) => {
@@ -434,7 +436,8 @@ export function buildAshbyHouse(place) {
       swing.rotation.set(0.13 * Math.sin(t * 1.25), 0.3 * Math.sin(t * 0.31), 0.05 * Math.sin(t * 1.7 + 1));
       // The door moves in the wind, a hand's width, on a hinge that has not been oiled in years.
       st.door += (st.doorBase - st.door) * (st.slammed ? 0.5 : 0.02);
-      door.rotation.y = st.door + (st.slammed ? 0 : 0.05 * Math.sin(t * 0.7) * Math.sin(t * 0.23));
+      st.kick *= 0.82;   // each blow from inside jolts it in its frame
+      door.rotation.y = st.door + (st.slammed ? st.kick * Math.sin(t * 70) : 0.05 * Math.sin(t * 0.7) * Math.sin(t * 0.23));
     },
 
     onDeliver() {
@@ -486,29 +489,78 @@ export function buildAshbyHouse(place) {
       if (d.stage !== 'back') return;
       // ---- After the parcel is left ----
       st.left += dt;
-      // Above him, inside: somebody crosses the floor. And the door comes further open.
-      if (!st.thumped && st.left > 1.7) {
+      // Inside, somebody comes down the stairs at a run: overhead, then nearer, faster, louder.
+      if (!st.thumped && st.left > 0.9) {
         st.thumped = true;
-        const h = c.hear(UPSTAIRS);
-        for (let i = 0; i < 4; i++) audio.thump(0.75 - i * 0.08, THREE.MathUtils.clamp(h.pan + (i - 1.5) * 0.25, -1, 1), i * 0.62);
-        st.doorBase = 1.3;
-        audio.doorCreak(0.55, hd.pan * 0.8, 1.6);
+        const up = c.hear(UPSTAIRS);
+        let when = 0;
+        for (let i = 0; i < 7; i++) {
+          const k = i / 6;
+          audio.thump(0.5 + k * 0.5, THREE.MathUtils.clamp(up.pan * (1 - k) + hd.pan * k, -1, 1), when);
+          when += 0.36 - k * 0.14;
+        }
         g.dread = Math.max(g.dread, 0.85);
       }
-      // A good way back down the path the door slams behind him. If he turns round: the door
-      // is shut, the parcel has been taken in, the light is on again, and she is at the window.
-      if (!st.slammed && lx > -27.5) {
-        st.slammed = true; st.doorBase = 0;
+      // And the door slams, right in front of him.
+      if (!st.slammed && st.left > 2.7) {
+        st.slammed = true; st.doorBase = 0; st.bangT = 1.1;
+        audio.slam(1.3 / (1 + hd.dist / 40), hd.pan * 0.7);
+        g.dread = 1;
+        d.quietT = Math.max(d.quietT, 1.5);
+      }
+      // Then whoever is inside beats on it, over and over, all the way back down the path.
+      if (st.slammed && !st.quiet) {
+        st.bangT -= dt;
+        if (st.bangT <= 0) {
+          const n = 2 + ((Math.random() * 3) | 0), loud = 1.6 / (1 + (hd.dist * hd.dist) / 260);
+          let at = 0;
+          for (let i = 0; i < n; i++) {
+            audio.bang(loud * (0.85 + Math.random() * 0.3), hd.pan * 0.8, at);
+            st.kicks.push(st.left + at);
+            at += 0.26 + Math.random() * 0.08;
+          }
+          st.bangT = n * 0.3 + 0.9 + Math.random() * 1.6;
+          g.dread = Math.max(g.dread, 0.9);
+        }
+        while (st.kicks.length && st.kicks[0] <= st.left) { st.kicks.shift(); st.kick = 0.05; }
+      }
+      // At the fence it stops. Dead quiet. If he turns round: the parcel has been taken in, the
+      // light is on again, and she is at the window.
+      if (!st.quiet && st.slammed && lx > -27.5) {
+        st.quiet = true;
         parcel.visible = false;
         setPane(true, true);
-        audio.slam(0.9 / (1 + hd.dist / 30), hd.pan * 0.7);
-        g.dread = 1;
         d.quietT = Math.max(d.quietT, 2.5);                 // whatever is behind him stops, too
       }
       if (st.figure) {
         if (c.sees(WINDOW, 0.9)) st.seenT += dt;
         if (st.seenT > 1.5) { setPane(false); audio.vanish(); g.dread = 1; }
         else if (lx > FENCE + 1.5) setPane(false);          // he never looked
+      }
+      // Out in the long grass, now and then, something runs through it beside him: parallel to
+      // the path, a few metres off, there and gone. You hear it and see the grass go down.
+      if (inField && !st.quiet || st.runT >= 0) {
+        if (st.runT < 0) {
+          st.runNext -= dt;
+          if (st.runNext <= 0 && inField) {
+            const side = Math.random() < 0.5 ? -1 : 1;
+            st.runT = 0; st.runDir = Math.random() < 0.6 ? 1 : -1;
+            st.runX = lx - st.runDir * 5; st.runZ = pathZ(lx) + side * (3 + Math.random() * 2.5);
+            st.runNext = 2.5 + Math.random() * 3;
+          }
+        } else {
+          st.runT += dt;
+          st.runX += st.runDir * dt * 6.5;
+          const k = Math.sin(Math.min(1, st.runT / 1.7) * Math.PI);
+          pushAt(2, st.runX, st.runZ, 1.3, k);
+          if (Math.floor(st.runT / 0.22) !== Math.floor((st.runT - dt) / 0.22)) {
+            const h = c.hear(V(st.runX, 0, st.runZ));
+            const v = (0.35 + 0.5 * k) / (1 + (h.dist * h.dist) / 40);
+            audio.grass(v * 1.4, h.pan, 0.9 + Math.random() * 0.2);
+            audio.step(v * 0.6, 0.75, false);
+          }
+          if (st.runT > 1.7) { st.runT = -1; grass.push[2].w = 0; }
+        }
       }
       // What walks after him through the grass: a few paces back along his own track, moving
       // while he moves.

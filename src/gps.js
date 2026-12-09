@@ -60,6 +60,7 @@ export class PhoneNav {
 
   draw(info) {
     const g = this.ctx;
+    if (info.call) { this.drawCall(info.call); return; }
     const dest = info.dest;
     const left = dest ? dest.s - info.s : 0;
     const arrived = dest && left < 12;
@@ -181,6 +182,27 @@ export class PhoneNav {
 
     this.text = !dest ? 'No more stops' : arrived ? `Arrived: ${dest.name}` : `${big} ${unit} to ${dest.name}`;
     this.shown = { left: dest ? left : null, eta, name, arrived: !!arrived, scale: k };
+    this.tex.needsUpdate = true;
+  }
+
+  // An incoming call that nobody can be making.
+  drawCall(call) {
+    const g = this.ctx;
+    g.fillStyle = '#05080a'; g.fillRect(0, 0, W, H);
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const cx = W / 2, open = call.state === 'open';
+    g.fillStyle = '#9fb8bc'; g.font = `bold 16px ${FONT}`;
+    g.fillText(open ? 'Connected' : 'Incoming call', cx, 34);
+    g.fillStyle = '#ffffff'; g.font = `bold 26px ${FONT}`;
+    g.fillText('CALDER', cx, 78); g.fillText('PAYPHONE', cx, 106);
+    g.fillStyle = '#9fb8bc'; g.font = `bold 15px ${FONT}`;
+    g.fillText(open ? `0:${String(Math.floor(call.t)).padStart(2, '0')}` : 'Route 9', cx, 130);
+    if (!open) {
+      // The answer and decline buttons, pulsing; neither is pressed.
+      const pulse = 1 + 0.15 * Math.sin(call.t * 9);
+      for (const [x, col] of [[cx - 52, '#2fbf4a'], [cx + 52, '#e0362a']]) { g.fillStyle = col; g.beginPath(); g.arc(x, H - 42, 17 * pulse, 0, Math.PI * 2); g.fill(); }
+    }
+    this.text = open ? 'Connected: CALDER PAYPHONE' : 'Incoming call: CALDER PAYPHONE';
     this.tex.needsUpdate = true;
   }
 }

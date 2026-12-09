@@ -396,6 +396,15 @@ export class Audio {
     this.burst({ freq: 1800, type: 'bandpass', q: 2, dur: 0.09, vol: vol * 0.5, pan });
     this.burst({ freq: 500, type: 'bandpass', q: 1, dur: 1.3, vol: vol * 0.12, attack: 0.1, when: 0.1, pan });   // it rings round the empty house
   }
+  // A fist, or worse, on the inside of a shut wooden door: the boom of the panel and the rattle
+  // of it in its frame.
+  bang(vol = 1, pan = 0, when = 0) {
+    if (!this.ready) return;
+    if (!this.play('thud', { vol, pan, when, lp: 1100, rate: 0.72, verb: 0.45 })) this.burst({ freq: 150, dur: 0.3, vol, when, pan });
+    this.play('knock', { vol: vol * 0.7, pan, when, lp: 1800, rate: 0.62, dur: 0.25 });
+    this.tone({ freq: 72, to: 40, dur: 0.28, vol: vol * 0.5, when, pan });
+    this.burst({ freq: 2600, type: 'bandpass', q: 3, dur: 0.12, vol: vol * 0.15, when: when + 0.02, pan });   // the latch rattling
+  }
   // A footfall on a floor overhead.
   thump(vol = 0.6, pan = 0, when = 0) {
     if (!this.ready) return;

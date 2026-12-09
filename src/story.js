@@ -1,4 +1,5 @@
-// Night 1 script: dispatcher lines, radio news, the 2:47 clock glitch and what happens between the drops.
+// Night 1 script: dispatcher lines, radio news, the 2:47 clock glitch, what happens between the
+// drops, and the drive back to the yard.
 // Each beat fires once, when its condition first becomes true.
 
 export const BEATS = [
@@ -85,6 +86,22 @@ export const BEATS = [
     id: 'drop3-near', when: (g) => g.dropsDone === 2 && g.km >= 112.74 && g.km < 113.15,
     say: [['MARGE', "Last one, hon. Old Calder petrol station on your left. Been shut since before my time. Drop box is by the kiosk door, and then you're all done."]],
     hint: 'Night 1 · drop 3 of 3 · Calder Petrol Station · on the left',
+  },
+
+  // ---- Calder to the north yard (KM 113.2 to 114.6): the quiet drive home ----
+  {
+    // He never answered the payphone. So it rings him.
+    id: 'phone-follows', when: (g) => g.dropsDone === 3 && g.calderUnanswered && g.km >= 113.42 && !g.auto,
+    run: (g) => g.phoneCall(),
+  },
+  {
+    id: 'home-1', when: (g) => g.dropsDone === 3 && g.km >= 113.7 && !g.call && !g.auto,
+    say: [['MARGE', "That's the night, hon. Nice and easy now. The north yard's about a kilometre up, you can't miss the lights."]],
+  },
+  {
+    id: 'home-2', when: (g) => g.dropsDone === 3 && g.km >= 114.05 && !g.call && !g.auto,
+    say: [['MARGE', "Funny thing. Board says you've still got one more on, but I've only got three on my sheet. ...Don't you worry about it, hon."]],
+    hint: 'Halloway Freight, north yard · on the left',
   },
 ];
 

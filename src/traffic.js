@@ -18,9 +18,12 @@ export class Traffic {
     this.light = new THREE.SpotLight(0xfff4e0, 0, 0, 0.45, 0.6, 1.4);
     this.light.position.set(0, 0.7, -2.3);
     this.light.target.position.set(0, 0, -40);
-    this.group.add(this.light, this.light.target);
+    // The spotlight is not in the car's group: hiding the car must not hide a light (that changes
+    // the light count, and three.js then recompiles every shader). It follows the car instead.
+    scene.add(this.light, this.light.target);
     this.group.visible = false;
     scene.add(this.group);
+    this._v = new THREE.Vector3();
 
     this.active = false;
     this.timer = 55;
@@ -51,6 +54,9 @@ export class Traffic {
     this.group.position.set(p.x, 0, p.z);
     this.group.rotation.y = roadYaw(this.s) + Math.PI;
     this.group.updateMatrixWorld(true);   // lamps, spotlight and glare all read this frame's position
+    this.light.position.copy(this.group.localToWorld(this._v.set(0, 0.7, -2.3)));
+    this.light.target.position.copy(this.group.localToWorld(this._v.set(0, 0, -40)));
+    this.light.updateMatrixWorld(); this.light.target.updateMatrixWorld();
   }
 
   reset() {

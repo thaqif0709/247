@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { roadPoint, roadYaw, ROAD_HALF } from './road.js';
 import { Batch } from './batch.js';
-import { seeded, texture, ribbon, smooth, kit, haloTexture, glowSprite, limbGeo } from './placekit.js';
+import { seeded, texture, ribbon, smooth, kit, haloTexture, glowSprite, limbGeo, borrowLight } from './placekit.js';
 
 const KF = -21;            // local x of the kiosk front
 const ISLAND = -14.5;      // the pump island, under the middle of the canopy
@@ -71,7 +71,7 @@ export function buildCalderStation(place) {
     b.box(0.2, 0.07, 1.45, steel, x, CANOPY_Y - 0.05, z);
     box(0.045, 0.045, 1.3, live ? tubeMat : mat(0x30332f), x, CANOPY_Y - 0.11, z);
   }
-  const tube = new THREE.PointLight(0xcfeedd, 0, 24, 1.5);
+  const tube = borrowLight(0xcfeedd, 0, 24, 1.5);
   tube.position.set(TUBE.x, CANOPY_Y - 0.5, TUBE.z);
   local.add(tube);
   const halo = haloTexture();
@@ -344,6 +344,7 @@ export function buildCalderStation(place) {
 
       st.phoneT += dt;
       const h = c.hear(PHONE);
+      g.calderUnanswered = st.phone === 'ringing';   // (if he drives off now, it rings him instead)
       if (st.phone === 'quiet' && st.phoneT > 2.4) { st.phone = 'ringing'; st.ringT = 0; g.dread = Math.max(g.dread, 0.5); }
       if (st.phone === 'ringing') {
         st.ringT -= dt;
