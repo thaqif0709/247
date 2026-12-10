@@ -197,27 +197,27 @@
  "Evenin', Marge. Yeah, I'll take it slow.": {
   "id": "ray_39",
   "who": "RAY",
-  "dur": 2.33
+  "dur": 2.78
  },
  "...Two forty-seven?": {
   "id": "ray_40",
   "who": "RAY",
-  "dur": 0.84
+  "dur": 1.01
  },
  "It's latched, Marge. I checked it twice.": {
   "id": "ray_41",
   "who": "RAY",
-  "dur": 3.43
+  "dur": 2.4
  },
  "...That radio's off. That radio is off.": {
   "id": "ray_42",
   "who": "RAY",
-  "dur": 2.14
+  "dur": 2.06
  },
  "Harrow Lane? I'm nowhere near Harrow Lane.": {
   "id": "ray_43",
   "who": "RAY",
-  "dur": 2.64
+  "dur": 2.95
  },
  "Who is this? ...Who's on this channel?": {
   "id": "ray_44",
@@ -227,61 +227,61 @@
  "...I only loaded three.": {
   "id": "ray_45",
   "who": "RAY",
-  "dur": 1.15
+  "dur": 1.54
  },
  "...What the hell was that?": {
   "id": "ray_46",
   "who": "RAY",
-  "dur": 0.91
+  "dur": 1.61
  },
- "Jesus!": {
+ "Jesus! Jesus Christ!": {
   "id": "ray_48",
   "who": "RAY",
-  "dur": 0.84
+  "dur": 1.73
  },
  "...Hello? ...Somebody there?": {
   "id": "ray_49",
   "who": "RAY",
-  "dur": 1.32
+  "dur": 1.63
  },
  "...I didn't leave that on.": {
   "id": "ray_50",
   "who": "RAY",
-  "dur": 1.06
+  "dur": 2.26
  },
- "Nope. Nope, nope, nope.": {
+ "Nope. Nope, nope, nope!": {
   "id": "ray_51",
   "who": "RAY",
-  "dur": 1.15
+  "dur": 1.99
  },
  "...Who are you?": {
   "id": "ray_52",
   "who": "RAY",
-  "dur": 0.96
+  "dur": 0.94
  },
  "...That phone's still hooked up?": {
   "id": "ray_53",
   "who": "RAY",
-  "dur": 1.08
+  "dur": 1.06
  },
  "Hello? ...Who's this?": {
   "id": "ray_54",
   "who": "RAY",
-  "dur": 1.68
+  "dur": 1.61
  },
  "...How'd you get this number?": {
   "id": "ray_55",
   "who": "RAY",
-  "dur": 1.13
+  "dur": 1.06
  },
  "...I never went there. I never went there.": {
   "id": "ray_56",
   "who": "RAY",
-  "dur": 1.87
+  "dur": 2.78
  },
  "Yeah. ...Yeah, I'm here.": {
   "id": "ray_57",
   "who": "RAY",
-  "dur": 1.39
+  "dur": 1.7
  }
 }
