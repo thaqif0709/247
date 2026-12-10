@@ -521,8 +521,16 @@ export function buildAshbyHouse(place) {
       if (d.stage !== 'back') return;
       // ---- After the parcel is left ----
       st.left += dt;
-      // Inside, somebody comes down the stairs at a run: overhead, then nearer, faster, louder.
-      if (!st.thumped && st.left > 0.9) {
+      // The door slams the moment the parcel is down, right in front of him.
+      if (!st.slammed && st.left > 0.3) {
+        st.slammed = true; st.doorBase = 0; st.bangT = 2.6; st.kick = 0.12; shakeDust();
+        audio.slam(1.3 / (1 + hd.dist / 40), hd.pan * 0.7);
+        g.dread = 1;
+        d.quietT = Math.max(d.quietT, 1.5);
+      }
+      // Then, behind it, somebody comes down the stairs at a run: overhead, then nearer, faster,
+      // louder, until they reach the door and start beating on it.
+      if (st.slammed && !st.thumped && st.left > 0.8) {
         st.thumped = true;
         const up = c.hear(UPSTAIRS);
         let when = 0;
@@ -532,13 +540,6 @@ export function buildAshbyHouse(place) {
           when += 0.36 - k * 0.14;
         }
         g.dread = Math.max(g.dread, 0.85);
-      }
-      // And the door slams, right in front of him.
-      if (!st.slammed && st.left > 2.7) {
-        st.slammed = true; st.doorBase = 0; st.bangT = 1.1; st.kick = 0.12; shakeDust();
-        audio.slam(1.3 / (1 + hd.dist / 40), hd.pan * 0.7);
-        g.dread = 1;
-        d.quietT = Math.max(d.quietT, 1.5);
       }
       // Then whoever is inside beats on it, over and over, all the way back down the path.
       if (st.slammed && !st.quiet) {
