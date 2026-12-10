@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { ROAD_HALF } from './road.js';
 import { Batch } from './batch.js';
-import { seeded, texture, ribbon, smooth, kit, haloTexture, glowSprite, limbGeo } from './placekit.js';
+import { seeded, texture, ribbon, smooth, kit, haloTexture, glowSprite, limbGeo, apparition } from './placekit.js';
 
 const HF = -38;                    // local x of the front wall
 const PORCH = HF + 2.4;            // the porch's front edge
@@ -290,6 +290,10 @@ export function buildAshbyHouse(place) {
   pane.position.copy(WINDOW); pane.rotation.y = Math.PI / 2;
   local.add(pane);
   pane.dispose = () => { litTex.dispose(); figTex.dispose(); };   // only one is on the material when the place is thrown away
+  // Her, close up to the glass, from the waist up: she fills the window.
+  const fig = apparition({ w: 0.95, h: 1.3, tint: 0xd8dcd4 });
+  fig.group.position.set(WINDOW.x + 0.02, UP_Y - 0.02, UP_Z[1]); fig.group.rotation.y = Math.PI / 2;
+  local.add(fig.group);
   const halo = haloTexture();
   const paneGlow = glowSprite(halo, 0xd89040, 0.55, WINDOW.x + 0.3, UP_Y, UP_Z[1], 4.2, 4.2);
   local.add(paneGlow);
@@ -432,7 +436,8 @@ export function buildAshbyHouse(place) {
   };
   const setPane = (on, figure = false) => {
     pane.visible = paneGlow.visible = on;
-    pane.material.map = figure ? figTex : litTex;
+    pane.material.map = litTex;
+    if (on && figure) fig.show(); else fig.hide();
     paneGlow.material.opacity = figure ? 0.4 : 0.55;
     st.light = on; st.figure = on && figure;
   };
@@ -581,10 +586,18 @@ export function buildAshbyHouse(place) {
         setPane(true, true);
         d.quietT = Math.max(d.quietT, 2.5);                 // whatever is behind him stops, too
       }
+      const looking = c.sees(WINDOW, 0.9);
+      fig.update(dt, looking);
       if (st.figure) {
-        if (c.sees(WINDOW, 0.9)) st.seenT += dt;
-        if (st.seenT > 1.5) { setPane(false); audio.vanish(); g.dread = 1; }
-        else if (lx > FENCE + 1.5) setPane(false);          // he never looked
+        if (looking) st.seenT += dt;
+        if (st.seenT > 3.2) {
+          // Her head has gone right over. Then she is gone, in flickers, and the light with her.
+          fig.vanish(); st.figure = false; st.fading = true; audio.vanish(); g.dread = 1;
+        } else if (lx > FENCE + 1.5) setPane(false);          // he never looked
+      }
+      if (st.fading) {
+        pane.visible = paneGlow.visible = fig.group.visible;
+        if (!fig.flickering) { st.fading = false; setPane(false); }
       }
       // Out in the long grass, now and then, something runs through it beside him: parallel to
       // the path, a few metres off, there and gone. You hear it and see the grass go down.

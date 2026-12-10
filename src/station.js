@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { roadPoint, roadYaw, ROAD_HALF } from './road.js';
 import { Batch } from './batch.js';
-import { seeded, texture, ribbon, smooth, kit, haloTexture, glowSprite, limbGeo, borrowLight } from './placekit.js';
+import { seeded, texture, ribbon, smooth, kit, haloTexture, glowSprite, limbGeo, borrowLight, apparition } from './placekit.js';
 
 const KF = -21;            // local x of the kiosk front
 const ISLAND = -14.5;      // the pump island, under the middle of the canopy
@@ -143,17 +143,11 @@ export function buildCalderStation(place) {
   for (const s of [-1, 1]) { b.box(0.1, 0.09, winW + 0.2, creamDark, KF + 0.04, winY + s * (winH / 2 + 0.04), winZ); b.box(0.1, winH + 0.1, 0.09, creamDark, KF + 0.04, winY, winZ + s * (winW / 2 + 0.04)); }
   b.box(0.08, winH, 0.06, creamDark, KF + 0.04, winY, winZ + 0.6);
   b.box(0.22, 0.06, winW + 0.3, concrete, KF + 0.1, WIN.y0 - 0.07, winZ);
-  // She is in there, once, after the telephone: pale, at the glass. (A plane just inside it.)
-  const faceTex = texture(16, 28, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = '#d8d6cc'; g.beginPath(); g.moveTo(2, h); g.lineTo(4, 12); g.lineTo(12, 12); g.lineTo(14, h); g.fill();
-    g.fillStyle = '#060608'; g.fillRect(4, 2, 8, 6); g.fillRect(5, 1, 6, 2); g.fillRect(4, 7, 8, 11); g.fillRect(3, 9, 1, 10); g.fillRect(12, 9, 1, 10);
-    g.fillStyle = '#e8e6dc'; g.fillRect(0, 9, 3, 4); g.fillRect(13, 9, 3, 4);                             // her hands, flat on the glass
-  });
-  const watcher = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.4), new THREE.MeshBasicMaterial({ map: faceTex, transparent: true, alphaTest: 0.5, color: 0xb4bab4 }));
-  const WATCH = V(KF + 0.02, winY - 0.02, -0.4);
+  // She is in there, once, after the telephone: pale, pressed up to the glass, filling it.
+  const fig = apparition({ w: 1.05, h: 1.36, hands: 'glass', tint: 0xb8beb8 });
+  const watcher = fig.group;
+  const WATCH = V(KF + 0.02, winY - 0.01, -0.4);
   watcher.position.copy(WATCH); watcher.rotation.y = Math.PI / 2;
-  watcher.visible = false;
   local.add(watcher);
 
   // The door: glass once, plywood now, a chain through the handles.
@@ -368,15 +362,19 @@ export function buildCalderStation(place) {
         // glass. Once. Then she is not.
         st.watcherT += dt;
         const far = Math.hypot(lx - WATCH.x, lz - WATCH.z);
-        if (!watcher.visible && st.watcherT > 1.2 && far > 5) watcher.visible = true;
-        if (watcher.visible) {
-          if (c.sees(WATCH, 0.93) && c.foot.torchOn) st.seenT = (st.seenT || 0) + dt;
-          if ((st.seenT || 0) > 0.9 || far < 3.2 || lx > -10.5) {
-            watcher.visible = false; st.watched = true;
+        if (!st.shown && st.watcherT > 1.2 && far > 5) { st.shown = true; fig.show(); }
+        const lit = c.sees(WATCH, 0.93) && c.foot.torchOn;
+        fig.update(dt, lit);
+        if (fig.visible) {
+          if (lit) st.seenT = (st.seenT || 0) + dt;
+          // Her head goes over while the torch is on her; then she flickers out.
+          if ((st.seenT || 0) > 3 || far < 3.2 || lx > -10.5) {
+            fig.vanish(); st.watched = true;
             if (st.seenT > 0.9) { audio.vanish(); g.dread = 1; }
           }
         }
       }
+      if (st.watched && fig.flickering) fig.update(dt, false);   // (let the flicker finish)
     },
 
     // What Marge says when the scan comes in, if anything out of the ordinary happened.

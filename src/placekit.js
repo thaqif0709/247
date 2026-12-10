@@ -105,3 +105,74 @@ export function limbGeo(a, b, r0, r1, sides = 5) {
   geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize())).translate(a.x, a.y, a.z);
   return geo;
 }
+
+// June close up behind glass (a window, a kiosk): from the waist up, filling the frame. Two flat
+// layers: her body, and her head on a pivot at the neck, so it can tilt slowly to one side while
+// she is looked at. vanish() takes her away with a flicker, like a bad bulb, instead of all at once.
+// w, h: the size of the figure (metres); hands: 'down' or 'glass' (flat on the glass either side).
+export function apparition({ w = 0.9, h = 1.3, hands = 'down', tint = 0xffffff } = {}) {
+  const group = new THREE.Group();
+  // The body fills the whole frame: hands (when on the glass) beside where her head will be,
+  // shoulders a little under halfway down, the dress to the bottom edge.
+  const bodyTex = texture(32, 48, (g, W, H) => {
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#eeebe0'; g.beginPath(); g.moveTo(4, H); g.lineTo(6, 23); g.quadraticCurveTo(16, 18, 26, 23); g.lineTo(28, H); g.fill();   // shoulders, the dress
+    g.fillStyle = 'rgba(120,112,98,0.35)'; for (let x = 9; x < 25; x += 4) g.fillRect(x, 27, 1, H - 27);                       // folds
+    g.fillStyle = '#ddd8cc';
+    if (hands === 'glass') {
+      // Palms flat on the glass either side of her head, fingers spread; forearms down to the elbows.
+      for (const x0 of [0, 25]) {
+        g.fillRect(x0, 8, 7, 8);
+        for (let i = 0; i < 4; i++) g.fillRect(x0 + i * 2, 3, 1, 5);
+        g.fillRect(x0 + (x0 ? 2 : 1), 16, 4, 14);
+      }
+    } else { g.fillRect(3, 24, 3, H - 24); g.fillRect(26, 24, 3, H - 24); }                                                   // arms hanging
+  });
+  const headTex = texture(16, 28, (g, W, H) => {
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#4a4e56';                                                                             // a rim of wet light along her hair, so it shows against the dark
+    g.beginPath(); g.ellipse(8, 7, 7, 7, 0, 0, Math.PI * 2); g.fill(); g.fillRect(0, 7, 16, 14);
+    for (let x = 0; x < 16; x++) g.fillRect(x, 20, 1, 3 + ((x * 7) % 5) + (x > 2 && x < 13 ? 4 : 0));
+    g.fillStyle = '#121418';                                                                             // the hair itself, hanging over her face and down her chest
+    g.beginPath(); g.ellipse(8, 7, 6, 6, 0, 0, Math.PI * 2); g.fill(); g.fillRect(1, 7, 14, 13);
+    for (let x = 1; x < 15; x++) g.fillRect(x, 19, 1, 2 + ((x * 7) % 5) + (x > 3 && x < 12 ? 4 : 0));
+    g.fillStyle = '#2e3238'; for (const x of [3, 6, 11, 13]) g.fillRect(x, 6, 1, 14);                   // strands
+    g.fillStyle = '#d4cdc0'; g.fillRect(9, 9, 1, 8); g.fillRect(8, 12, 1, 3);                            // where it parts: a strip of skin, nothing more
+  });
+  const mat = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.5, color: tint, fog: false });
+  const headH = h * 0.55, headW = w * 0.5;
+  const body = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat(bodyTex));
+  const pivot = new THREE.Group();                                   // at the neck
+  pivot.position.set(0, h * 0.083, 0.004);
+  const head = new THREE.Mesh(new THREE.PlaneGeometry(headW, headH), mat(headTex));
+  head.position.y = headH * 0.25;                                    // the hair hangs below the pivot, over the chest
+  pivot.add(head);
+  group.add(body, pivot);
+  group.visible = false;
+  let seen = 0, flick = -1, flickNext = 0;
+  const api = {
+    group,
+    get visible() { return group.visible && flick < 0; },
+    get flickering() { return flick >= 0; },
+    show() { group.visible = true; seen = 0; flick = -1; pivot.rotation.z = 0; },
+    hide() { group.visible = false; flick = -1; },
+    // While she is being looked at: the head goes over, slowly, as far as a neck should not.
+    update(dt, looked) {
+      if (flick >= 0) {
+        flick += dt;
+        if (flick > 0.7) { group.visible = false; flick = -1; return; }
+        if (flick >= flickNext) { group.visible = !group.visible; flickNext = flick + 0.03 + Math.random() * 0.09; }
+        return;
+      }
+      if (!group.visible) return;
+      if (looked) seen += dt;
+      const k = Math.min(1, seen / 2.6);
+      pivot.rotation.z = -0.62 * k * k * (3 - 2 * k);
+      head.position.x = -0.02 * k;
+    },
+    // Gone, in a few flickers.
+    vanish() { if (group.visible && flick < 0) { flick = 0; flickNext = 0.05; } },
+    dispose() { bodyTex.dispose(); headTex.dispose(); },
+  };
+  return api;
+}

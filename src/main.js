@@ -43,25 +43,26 @@ const subs = new Subtitles($('who'), $('line'), $('hint'));
 
 // June: a woman in a white dress with long black hair hanging over her face. The same figure
 // stands on the verge in the headlights, and (as June proper) only ever in the mirrors.
-function makeWoman(layer, glow = 0x3a3a36) {
+function makeWoman(layer, glow = 0x3a3a36, fog = true) {
   const f = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, emissive: glow });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8, emissive: 0x222220 });
-  const hair = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, emissive: glow, fog });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8, emissive: new THREE.Color(glow).multiplyScalar(0.7), fog });
+  const hair = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1, fog });
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); f.add(m); return m; };
   add(new THREE.CylinderGeometry(0.17, 0.32, 1.25, 10), white, 0, 0.66, 0);        // long white dress to the ankles
   add(new THREE.CylinderGeometry(0.15, 0.17, 0.32, 10), white, 0, 1.42, 0);        // shoulders and chest
   for (const x of [-0.2, 0.2]) add(new THREE.CapsuleGeometry(0.045, 0.5, 3, 6), skin, x, 1.15, 0);   // arms hanging straight down
   add(new THREE.SphereGeometry(0.11, 10, 8), skin, 0, 1.68, 0);                     // head
   add(new THREE.BoxGeometry(0.26, 0.75, 0.1), hair, 0, 1.4, 0.07);                  // hair down the back to the waist
-  add(new THREE.BoxGeometry(0.2, 0.45, 0.04), hair, 0, 1.55, -0.1);                 // hair hanging over the face
+  add(new THREE.BoxGeometry(0.25, 0.66, 0.05), hair, 0, 1.47, -0.12);               // hair hanging over the face, to the chest: no face to see
   add(new THREE.SphereGeometry(0.12, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 1.7, 0);   // crown
   f.traverse((o) => o.layers.set(layer));
   f.visible = false;
   scene.add(f);
   return f;
 }
-const june = makeWoman(LAYER_MIRROR_ONLY);
+const june = makeWoman(LAYER_MIRROR_ONLY, 0x8a8880, false);   // (pale in the dark beside the trailer, where no lamp reaches)
+june.scale.setScalar(1.06);
 
 // ---------- Game state ----------
 const LANE = -1.8; // keep left: the left-hand lane (Malaysia / UK)
@@ -990,16 +991,16 @@ function crash() {
 
 // A woman in white with long black hair on the left verge ahead, lit by the headlights. It is gone
 // when Ray gets close, or the moment he blinks.
-const figure = makeWoman(0, 0x8e8c84);   // (her dress catches the headlights: brighter than anything else on the verge)
-figure.scale.setScalar(1.08);
+const figure = makeWoman(0, 0x9a988f, false);   // (pale through the rain, where the fog takes everything else, and brighter still in the headlights)
+figure.scale.setScalar(1.3);
 {
   // A pale haze about her, in the rain.
   const c = document.createElement('canvas'); c.width = c.height = 32;
   const x = c.getContext('2d'), grd = x.createRadialGradient(16, 16, 0, 16, 16, 16);
   grd.addColorStop(0, 'rgba(255,255,255,0.9)'); grd.addColorStop(0.5, 'rgba(255,255,255,0.25)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = grd; x.fillRect(0, 0, 32, 32);
-  const haze = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color: 0xdfe6ea, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
-  haze.position.set(0, 1.05, 0); haze.scale.set(1.6, 2.6, 1);
+  const haze = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color: 0xdfe6ea, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  haze.position.set(0, 1.0, 0); haze.scale.set(2.2, 3.4, 1);   // (seen from far off as a pale smudge on the verge, before she is a shape)
   figure.add(haze);
 }
 function updateFigure() {
@@ -1010,7 +1011,7 @@ function updateFigure() {
     if (ahead < 60) { g.dread = Math.max(g.dread, 0.7); audio.vanish(); }
     return;
   }
-  const p = roadPoint(g.figureS, -4.6);
+  const p = roadPoint(g.figureS, -3.7);   // on the very edge of the road, just past the white line
   figure.position.set(p.x, 0, p.z);
   figure.rotation.y = roadYaw(g.figureS) + Math.PI * 0.92;   // facing the oncoming lorry, a little toward the road
   figure.visible = true;
@@ -1038,15 +1039,19 @@ function updateCreeps(dt) {
 }
 
 // June appears in a mirror once, the first time Ray checks one after KM 109.15, then is gone.
-const JUNE_BEHIND = 12, JUNE_SIDE = 2.4;
+const JUNE_BEHIND = 8.5, JUNE_NEAR = 5.5, JUNE_SIDE = 2.25;   // beside the trailer, close enough to fill the mirror
+function placeJune(behind) {
+  const p = roadPoint(g.s - behind, g.lat + g.juneSide * JUNE_SIDE);
+  june.position.set(p.x, 0, p.z);
+  june.rotation.y = roadYaw(g.s);   // facing the lorry: in the mirror, all hair and no face
+}
 function updateJune(dt) {
   if (g.juneT === -1 && g.km > 109.15) {
     const lookingRight = g.look.yaw < -0.5, lookingLeft = g.look.yaw > 0.8;
     if (lookingRight || lookingLeft) {
       // Close behind, just off the side of the box body, so she fills the mirror Ray is checking.
-      const p = roadPoint(g.s - JUNE_BEHIND, g.lat + (lookingRight ? 1 : -1) * JUNE_SIDE);
-      june.position.set(p.x, 0, p.z);
-      june.rotation.y = roadYaw(g.s);
+      g.juneSide = lookingRight ? 1 : -1;
+      placeJune(JUNE_BEHIND);
       june.visible = true;
       g.juneT = 0;
       g.dread = 1;
@@ -1054,6 +1059,8 @@ function updateJune(dt) {
     }
   } else if (g.juneT >= 0 && june.visible) {
     g.juneT += dt;
+    // She comes closer while he looks.
+    placeJune(JUNE_BEHIND - (JUNE_BEHIND - JUNE_NEAR) * Math.min(1, g.juneT / 2.5));
     const stillLooking = g.look.yaw < -0.35 || g.look.yaw > 0.6;
     if ((!stillLooking && g.juneT > 0.6) || g.juneT > 6) june.visible = false;
   }

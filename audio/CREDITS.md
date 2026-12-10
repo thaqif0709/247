@@ -27,7 +27,7 @@ Recordings from [Freesound](https://freesound.org), all released under CC0 (publ
 
 Every spoken line was generated with [Chatterbox TTS](https://github.com/resemble-ai/chatterbox) (Resemble AI, MIT licence), which copies a voice from a short reference clip. The reference clips are 14-second excerpts of public-domain LibriVox readings:
 
-- Marge: LibriVox *Short Story Collection 104*, section 01.
+- Marge: LibriVox *Letters of a Woman Homesteader*, section 03.
 - The radio newsreader: LibriVox *Short Story Collection 104*, section 06.
 - June (her radio voice and the whispers): LibriVox *Short Story Collection 108*, section 15.
 
