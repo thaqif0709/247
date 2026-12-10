@@ -555,6 +555,7 @@ export function buildAshbyHouse(place) {
           if (!st.scared) {
             // The first blow: one almighty one, right in his face, then a frenzy of them.
             st.scared = true;
+            st.sayAt = st.left + 2.4;   // (once the frenzy has gone by)
             audio.bangScare(Math.min(2, loud * 1.1), hd.pan * 0.8);
             st.kick = 0.45; shakeDust();
             c.foot.shake = Math.max(c.foot.shake, 1 / (1 + hd.dist / 8));
@@ -578,6 +579,7 @@ export function buildAshbyHouse(place) {
           c.foot.shake = Math.max(c.foot.shake, 0.25 / (1 + hd.dist / 6));
         }
       }
+      if (st.sayAt && st.left > st.sayAt) { st.sayAt = 0; g.ray?.('ashbyScare', true); }
       // At the fence it stops. Dead quiet. If he turns round: the parcel has been taken in, the
       // light is on again, and she is at the window.
       if (!st.quiet && st.slammed && lx > -27.5) {
@@ -590,6 +592,7 @@ export function buildAshbyHouse(place) {
       fig.update(dt, looking);
       if (st.figure) {
         if (looking) st.seenT += dt;
+        if (st.seenT > 1.2) g.ray?.('ashbyWindow', true);
         if (st.seenT > 3.2) {
           // Her head has gone right over. Then she is gone, in flickers, and the light with her.
           fig.vanish(); st.figure = false; st.fading = true; audio.vanish(); g.dread = 1;

@@ -339,15 +339,16 @@ export function buildCalderStation(place) {
       st.phoneT += dt;
       const h = c.hear(PHONE);
       g.calderUnanswered = st.phone === 'ringing';   // (if he drives off now, it rings him instead)
-      if (st.phone === 'quiet' && st.phoneT > 2.4) { st.phone = 'ringing'; st.ringT = 0; g.dread = Math.max(g.dread, 0.5); }
+      if (st.phone === 'quiet' && st.phoneT > 2.4) { st.phone = 'ringing'; st.ringT = 0; g.dread = Math.max(g.dread, 0.5); setTimeout(() => g.ray?.('phoneRings', true), 2600); }
       if (st.phone === 'ringing') {
         st.ringT -= dt;
         if (st.ringT <= 0) { st.ringT = 3; audio.ring(0.75 / (1 + (h.dist * h.dist) / 90), h.pan * 0.85); }
       } else if (st.phone === 'call') {
         // He lifts it. Nothing; then breathing; then her.
         const was = st.phoneT - dt, hit = (s) => was < s && st.phoneT >= s;
-        if (hit(1.0)) audio.lineBreath(2.6);
-        if (hit(3.4)) { subs.say('???', "...hello? ...please don't hang up."); subs.say('???', '...I can see your lorry from here.'); }
+        if (hit(0.3)) g.ray?.('phoneHello', true);
+        if (hit(1.6)) audio.lineBreath(2.6);
+        if (hit(4.2)) { subs.say('???', "...hello? ...please don't hang up."); subs.say('???', '...I can see your lorry from here.'); }
         if (hit(12.5)) {
           // The line goes dead, and so does the station.
           st.phone = 'dead'; st.power = 0;

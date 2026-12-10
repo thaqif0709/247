@@ -30,5 +30,6 @@ Every spoken line was generated with [Chatterbox TTS](https://github.com/resembl
 - Marge: LibriVox *Letters of a Woman Homesteader*, section 03.
 - The radio newsreader: LibriVox *Short Story Collection 104*, section 06.
 - June (her radio voice and the whispers): LibriVox *Short Story Collection 108*, section 15.
+- Ray: LibriVox *Short Story Collection 104*, section 13.
 
-Each line was then given its channel with ffmpeg: a dispatch handset for Marge, AM radio for the news, a thin warbling signal for June. The whispers are June's lines with the pitch taken out (the spectral envelope kept, the phase randomised). Chatterbox adds an inaudible Perth watermark to everything it makes.
+Each line was then given its channel with ffmpeg: a dispatch handset for Marge, AM radio for the news, a thin warbling signal for June, and a dry, close room for Ray in the cab. The whispers are June's lines with the pitch taken out (the spectral envelope kept, the phase randomised). Chatterbox adds an inaudible Perth watermark to everything it makes.

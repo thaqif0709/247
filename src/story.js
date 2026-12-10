@@ -2,11 +2,36 @@
 // drops, and the drive back to the yard.
 // Each beat fires once, when its condition first becomes true.
 
+// Ray, out loud: a tired man talking to Marge, to himself, to whatever is out there. Each line is
+// said at most once a night. Replies sit in the beats below; reactions are fired by what happens
+// (g.ray(key) in main.js and the places).
+export const RAY = {
+  intro: "Evenin', Marge. Yeah, I'll take it slow.",
+  clock: "...Two forty-seven?",
+  verge1: "...What the hell was that?",
+  verge2: "No. ...Not again.",
+  mirror: "Jesus!",
+  limTurn: "...Hello? ...Somebody there?",
+  radioOn: "...I didn't leave that on.",
+  latched: "It's latched, Marge. I checked it twice.",
+  radioOff: "...That radio's off. That radio is off.",
+  ashbyScare: "Nope. Nope, nope, nope.",
+  ashbyWindow: "...Who are you?",
+  harrow: "Harrow Lane? I'm nowhere near Harrow Lane.",
+  leg3: "Who is this? ...Who's on this channel?",
+  phoneRings: "...That phone's still hooked up?",
+  phoneHello: "Hello? ...Who's this?",
+  dashCall: "...How'd you get this number?",
+  board: "...I only loaded three.",
+  manifest: "...I never went there. I never went there.",
+  crash: "Yeah. ...Yeah, I'm here.",
+};
+
 export const BEATS = [
   // ---- The depot to Lim's (KM 108 to 110.2: about a minute and a half) ----
   {
     id: 'intro', when: (g) => g.time > 3,
-    say: [['MARGE', "Well, evenin', hon. Route 9 tonight. You've got three drops on the manifest, all on the left. Roads are slick as anything, so you take it slow, alright?"]],
+    say: [['MARGE', "Well, evenin', hon. Route 9 tonight. You've got three drops on the manifest, all on the left. Roads are slick as anything, so you take it slow, alright?"], ['RAY', RAY.intro]],
   },
   {
     id: 'coffee', when: (g) => g.dist > 280,
@@ -36,6 +61,7 @@ export const BEATS = [
   {
     id: 'glitch', when: (g) => g.dist > 1380 && g.dropsDone === 0 && !g.auto,
     run: (g) => g.clockGlitch(4),
+    say: [['RAY', RAY.clock]],
   },
   {
     id: 'drop1-near', when: (g) => g.km >= 109.78 && g.km < 110.15 && g.dropsDone === 0,
@@ -49,13 +75,13 @@ export const BEATS = [
     // on her board too.
     id: 'leg2-knock', when: (g) => g.dropsDone === 1 && g.km >= 110.6 && g.km < 110.85 && !g.auto,
     run: (g) => { g.creep('knock'); g.dread = Math.max(g.dread, 0.6); },
-    say: [['MARGE', "Ray? I've got a door light on your box. On, then off. You did latch it at Lim's, didn't you?"]],
+    say: [['MARGE', "Ray? I've got a door light on your box. On, then off. You did latch it at Lim's, didn't you?"], ['RAY', RAY.latched]],
   },
   {
     // The radio comes alive on its own, whether it is switched on or not. A woman's voice, no name.
     id: 'radio-voice', when: (g) => g.dropsDone === 1 && g.km >= 110.88 && g.km < 111.1 && !g.auto,
     run: (g) => g.staticBurst(),
-    say: [['???', '...hello? ...is anyone on Route 9 tonight?'], ['???', "...it's so cold out here."]],
+    say: [['???', '...hello? ...is anyone on Route 9 tonight?'], ['???', "...it's so cold out here."], ['RAY', RAY.radioOff]],
     after: (g) => g.staticBurst(),
   },
   {
@@ -74,12 +100,13 @@ export const BEATS = [
     // The phone decides you have already arrived somewhere else.
     id: 'gps-glitch', when: (g) => g.dropsDone === 2 && g.km >= 112.38 && g.km < 112.6 && !g.auto,
     run: (g) => g.gpsGlitch(3.5),
+    say: [['RAY', RAY.harrow]],
   },
   {
     // And the radio again, with the clock stopped at 2:47.
     id: 'leg3-voice', when: (g) => g.dropsDone === 2 && g.km >= 112.56 && g.km < 112.72 && !g.auto,
     run: (g) => { g.staticBurst(); g.clockGlitch(2.5); },
-    say: [['???', '...please. ...I can see your lights.']],
+    say: [['???', '...please. ...I can see your lights.'], ['RAY', RAY.leg3]],
     after: (g) => g.staticBurst(),
   },
   {
@@ -100,7 +127,7 @@ export const BEATS = [
   },
   {
     id: 'home-2', when: (g) => g.dropsDone === 3 && g.km >= 114.05 && !g.call && !g.auto,
-    say: [['MARGE', "Funny thing. Board says you've still got one more on, but I've only got three on my sheet. ...Don't you worry about it, hon."]],
+    say: [['MARGE', "Funny thing. Board says you've still got one more on, but I've only got three on my sheet. ...Don't you worry about it, hon."], ['RAY', RAY.board]],
     hint: 'Halloway Freight, north yard · on the left',
   },
 ];

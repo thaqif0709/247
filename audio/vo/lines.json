@@ -142,32 +142,32 @@
  "It's so cold.": {
   "id": "whisper_28",
   "who": "WHISPER",
-  "dur": 2.26
+  "dur": 2.23
  },
  "Stop the lorry.": {
   "id": "whisper_29",
   "who": "WHISPER",
-  "dur": 1.94
+  "dur": 1.97
  },
  "I'm right behind you.": {
   "id": "whisper_30",
   "who": "WHISPER",
-  "dur": 1.94
+  "dur": 1.97
  },
  "Why didn't you stop?": {
   "id": "whisper_31",
   "who": "WHISPER",
-  "dur": 2.14
+  "dur": 2.16
  },
  "Help me.": {
   "id": "whisper_32",
   "who": "WHISPER",
-  "dur": 1.06
+  "dur": 0.91
  },
  "Two forty seven. It's always two forty seven.": {
   "id": "whisper_33",
   "who": "WHISPER",
-  "dur": 3.7
+  "dur": 3.67
  },
  "That's the night, hon. Nice and easy now. The north yard's about a kilometre up, you can't miss the lights.": {
   "id": "marge_34",
@@ -193,5 +193,100 @@
   "id": "voice_38",
   "who": "???",
   "dur": 2.3
+ },
+ "Evenin', Marge. Yeah, I'll take it slow.": {
+  "id": "ray_39",
+  "who": "RAY",
+  "dur": 2.33
+ },
+ "...Two forty-seven?": {
+  "id": "ray_40",
+  "who": "RAY",
+  "dur": 0.84
+ },
+ "It's latched, Marge. I checked it twice.": {
+  "id": "ray_41",
+  "who": "RAY",
+  "dur": 3.43
+ },
+ "...That radio's off. That radio is off.": {
+  "id": "ray_42",
+  "who": "RAY",
+  "dur": 2.14
+ },
+ "Harrow Lane? I'm nowhere near Harrow Lane.": {
+  "id": "ray_43",
+  "who": "RAY",
+  "dur": 2.64
+ },
+ "Who is this? ...Who's on this channel?": {
+  "id": "ray_44",
+  "who": "RAY",
+  "dur": 1.66
+ },
+ "...I only loaded three.": {
+  "id": "ray_45",
+  "who": "RAY",
+  "dur": 1.15
+ },
+ "...What the hell was that?": {
+  "id": "ray_46",
+  "who": "RAY",
+  "dur": 0.91
+ },
+ "No. ...Not again.": {
+  "id": "ray_47",
+  "who": "RAY",
+  "dur": 1.27
+ },
+ "Jesus!": {
+  "id": "ray_48",
+  "who": "RAY",
+  "dur": 0.84
+ },
+ "...Hello? ...Somebody there?": {
+  "id": "ray_49",
+  "who": "RAY",
+  "dur": 1.32
+ },
+ "...I didn't leave that on.": {
+  "id": "ray_50",
+  "who": "RAY",
+  "dur": 1.06
+ },
+ "Nope. Nope, nope, nope.": {
+  "id": "ray_51",
+  "who": "RAY",
+  "dur": 1.15
+ },
+ "...Who are you?": {
+  "id": "ray_52",
+  "who": "RAY",
+  "dur": 0.96
+ },
+ "...That phone's still hooked up?": {
+  "id": "ray_53",
+  "who": "RAY",
+  "dur": 1.08
+ },
+ "Hello? ...Who's this?": {
+  "id": "ray_54",
+  "who": "RAY",
+  "dur": 1.68
+ },
+ "...How'd you get this number?": {
+  "id": "ray_55",
+  "who": "RAY",
+  "dur": 1.13
+ },
+ "...I never went there. I never went there.": {
+  "id": "ray_56",
+  "who": "RAY",
+  "dur": 1.87
+ },
+ "Yeah. ...Yeah, I'm here.": {
+  "id": "ray_57",
+  "who": "RAY",
+  "dur": 1.39
  }
 }

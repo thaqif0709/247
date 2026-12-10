@@ -6,7 +6,7 @@ import { Rain } from './rain.js';
 import { PixelPass, PALETTES } from './pixel.js';
 import { Audio } from './audio.js';
 import { Traffic } from './traffic.js';
-import { BEATS, CRASH_LINES, Subtitles } from './story.js';
+import { BEATS, CRASH_LINES, RAY, Subtitles } from './story.js';
 import { Places, PLACES, DROPS_PER_NIGHT } from './places.js';
 import { OnFoot } from './onfoot.js';
 
@@ -79,6 +79,15 @@ const g = {
   get dist() { return this.s - this.startS; },
   get km() { return kmAt(this.s); },
   clockGlitch(sec) { this.glitchT = sec; this.dread = Math.max(this.dread, 0.6); audio.glitchBuzz(sec); },
+  // Ray says something, once a night. A reaction (now) goes in ahead of anything still waiting
+  // to be said; otherwise he keeps quiet while someone else is talking.
+  rayDone: new Set(),
+  ray(key, now = false) {
+    if (this.rayDone.has(key) || !RAY[key]) return;
+    if (!now && (subs.speaking || subs.queue.length)) return;
+    this.rayDone.add(key);
+    if (now) subs.queue.unshift({ who: 'RAY', text: RAY[key] }); else subs.say('RAY', RAY[key]);
+  },
   vergeFigure() { this.figureS = this.s + 165; this.figureSeen = false; },
   gpsGlitch(sec) {
     this.gpsGlitchT = sec; this.dread = Math.max(this.dread, 0.5);
@@ -381,6 +390,7 @@ function step(dt) {
       g.history.length = 0;
       traffic.reset();
       subs.say('MARGE', CRASH_LINES[Math.min(g.crashes - 1, CRASH_LINES.length - 1)]);
+      if (g.crashes === 1) subs.say('RAY', RAY.crash);
     }
     return;
   }
@@ -832,7 +842,7 @@ function stepFoot(dt) {
   if (d.stage === 'back' && d.place.follow !== false) {
     const turn = Math.atan2(Math.sin(foot.yaw - d.refYaw), Math.cos(foot.yaw - d.refYaw));
     if (d.steps < 3) d.refYaw = foot.yaw;   // (turning away from the slot to set off does not count)
-    else if (Math.abs(turn) > 1.5) { d.quietT = 4; d.refYaw = foot.yaw; d.echo.length = 0; g.dread = Math.max(g.dread, 0.7); }
+    else if (Math.abs(turn) > 1.5) { d.quietT = 4; d.refYaw = foot.yaw; d.echo.length = 0; g.dread = Math.max(g.dread, 0.7); if (d.place.def.drop === 1) g.ray('limTurn', true); }
     else d.refYaw += turn * Math.min(1, dt * 0.5);
     d.quietT = Math.max(0, d.quietT - dt);
     while (d.echo.length && d.echo[0].t <= g.time) { const e = d.echo.shift(); stepSound(e.ground, e.vol, 0.8, e.gravel); }
@@ -842,6 +852,7 @@ function stepFoot(dt) {
       d.radioOn = true;
       g.radio = true; g.radioStatic = true;
       lorry.setRadioLight(true);
+      setTimeout(() => g.ray('radioOn', true), 1600);
     }
   }
 
@@ -935,6 +946,7 @@ function updateCall(dt) {
     if (hit(0.6)) audio.lineBreath(2.4);
     if (hit(3.2)) { subs.say('???', "...why didn't you pick up?"); subs.say('???', '...I can still see your lights.'); }
     if (c.t > 3.6 && !subs.speaking && !c.dead) { c.dead = true; c.t = 0; audio.lineDead(); audio.heartbeat(4, 0.9, 0.5); g.dread = 1; g.gpsGlitch(1.6); }
+    if (c.dead && c.t > 0.7) g.ray('dashCall', true);
     if (c.dead && c.t > 1.6) { g.call = null; lorry.nav.timer = 0; }
   }
 }
@@ -963,6 +975,8 @@ function updateEnding(dt) {
     if (audio.ready) { audio.play('sting', { vol: 0.9, verb: 0.4 }); audio.heartbeat(5, 0.9, 1); }
     g.clockGlitch(3.4);
     g.dread = 1;
+  } else if (e.stage === 2 && e.t > 1.8 && !e.rayed) {
+    e.rayed = true; g.ray('manifest', true);
   } else if (e.stage === 2 && e.t > 6.5) {
     e.stage = 3; e.t = 0;
     $('manifest').style.opacity = 0;
@@ -1008,7 +1022,7 @@ function updateFigure() {
   const ahead = g.figureS - g.s;
   if (ahead < 16 || (ahead < 45 && g.blinkT > 0) || g.micro > 0 || g.onFoot) {
     figure.visible = false; g.figureS = 0;
-    if (ahead < 60) { g.dread = Math.max(g.dread, 0.7); audio.vanish(); }
+    if (ahead < 60) { g.dread = Math.max(g.dread, 0.7); audio.vanish(); if (g.figureSeen) setTimeout(() => g.ray(g.dropsDone === 0 ? 'verge1' : 'verge2', true), 700); }
     return;
   }
   const p = roadPoint(g.figureS, -3.7);   // on the very edge of the road, just past the white line
@@ -1056,6 +1070,7 @@ function updateJune(dt) {
       g.juneT = 0;
       g.dread = 1;
       audio.sting(lookingRight ? 1 : -1);
+      setTimeout(() => g.ray('mirror', true), 450);
     }
   } else if (g.juneT >= 0 && june.visible) {
     g.juneT += dt;
