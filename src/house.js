@@ -523,21 +523,21 @@ export function buildAshbyHouse(place) {
       st.left += dt;
       // The door slams the moment the parcel is down, right in front of him.
       if (!st.slammed && st.left > 0.3) {
-        st.slammed = true; st.doorBase = 0; st.bangT = 3.4;   // (the stairs, then a breath of nothing) st.kick = 0.12; shakeDust();
+        st.slammed = true; st.doorBase = 0; st.bangT = 1.2;   // (the stairs, then a breath of nothing: the first blow lands 1.5 s after the drop) st.kick = 0.12; shakeDust();
         audio.slam(1.3 / (1 + hd.dist / 40), hd.pan * 0.7);
         g.dread = 1;
         d.quietT = Math.max(d.quietT, 1.5);
       }
       // Then, behind it, somebody comes down the stairs at a run: overhead, then nearer, faster,
       // louder, until they reach the door and start beating on it.
-      if (st.slammed && !st.thumped && st.left > 0.8) {
+      if (st.slammed && !st.thumped && st.left > 0.45) {
         st.thumped = true;
         const up = c.hear(UPSTAIRS);
         let when = 0;
         for (let i = 0; i < 7; i++) {
           const k = i / 6;
           audio.thump(0.5 + k * 0.5, THREE.MathUtils.clamp(up.pan * (1 - k) + hd.pan * k, -1, 1), when);
-          when += 0.36 - k * 0.14;
+          when += (0.36 - k * 0.14) * 0.47;   // a sprint: down the whole flight in under a second
         }
         g.dread = Math.max(g.dread, 0.85);
       }
