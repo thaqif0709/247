@@ -345,7 +345,7 @@ export function buildAshbyHouse(place) {
   // Dust and flakes of old paint, shaken down off the lintel each time the door is hit.
   const DUST = 48, dustPos = new Float32Array(DUST * 3), dustVel = new Float32Array(DUST * 3);
   const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-  const dustMat = new THREE.PointsMaterial({ color: 0x8f8776, size: 0.026, transparent: true, opacity: 0, depthWrite: false });
+  const dustMat = new THREE.PointsMaterial({ color: 0x5a5548, size: 0.018, transparent: true, opacity: 0, depthWrite: false });
   const dust = new THREE.Points(dustGeo, dustMat); dust.frustumCulled = false;   // (always in the scene, at opacity 0 when idle, so its shader is compiled with the rest)
   local.add(dust);
   let dustLife = 0;
@@ -426,7 +426,7 @@ export function buildAshbyHouse(place) {
     left: -1,                              // seconds since the parcel was left (-1: not yet)
     thumped: false, slammed: false, figure: false, seenT: 0,
     track: [], follow: 0,                  // where he has walked (for what walks after him)
-    bangT: 0, kick: 0, kicks: [], quiet: false,       // the hammering on the inside of the door, once it is shut
+    bangT: 0, kick: 0, kicks: [], quiet: false, scared: false,       // the hammering on the inside of the door, once it is shut
     runT: -1, runX: 0, runZ: 0, runDir: 1, runNext: 2.5,   // things running through the grass beside him
     time: 0,
   };
@@ -523,7 +523,7 @@ export function buildAshbyHouse(place) {
       st.left += dt;
       // The door slams the moment the parcel is down, right in front of him.
       if (!st.slammed && st.left > 0.3) {
-        st.slammed = true; st.doorBase = 0; st.bangT = 2.6; st.kick = 0.12; shakeDust();
+        st.slammed = true; st.doorBase = 0; st.bangT = 3.4;   // (the stairs, then a breath of nothing) st.kick = 0.12; shakeDust();
         audio.slam(1.3 / (1 + hd.dist / 40), hd.pan * 0.7);
         g.dread = 1;
         d.quietT = Math.max(d.quietT, 1.5);
@@ -545,17 +545,33 @@ export function buildAshbyHouse(place) {
       if (st.slammed && !st.quiet) {
         st.bangT -= dt;
         if (st.bangT <= 0) {
-          const n = 2 + ((Math.random() * 3) | 0), loud = 1.6 / (1 + (hd.dist * hd.dist) / 260);
-          let at = 0;
-          for (let i = 0; i < n; i++) {
-            audio.bang(loud * (0.85 + Math.random() * 0.3), hd.pan * 0.8, at);
-            st.kicks.push(st.left + at);
-            at += 0.26 + Math.random() * 0.08;
+          const loud = 2.2 / (1 + (hd.dist * hd.dist) / 260);
+          let n, at = 0;
+          if (!st.scared) {
+            // The first blow: one almighty one, right in his face, then a frenzy of them.
+            st.scared = true;
+            audio.bangScare(Math.min(2, loud * 1.1), hd.pan * 0.8);
+            st.kick = 0.45; shakeDust();
+            c.foot.shake = Math.max(c.foot.shake, 1 / (1 + hd.dist / 8));
+            g.dread = 1;
+            n = 5; at = 0.55;
+            for (let i = 0; i < n; i++) { audio.bang(loud, hd.pan * 0.8, at); st.kicks.push(st.left + at); at += 0.17 + Math.random() * 0.05; }
+            st.bangT = at + 1.2 + Math.random();
+          } else {
+            n = 2 + ((Math.random() * 3) | 0);
+            for (let i = 0; i < n; i++) {
+              audio.bang(loud * (0.85 + Math.random() * 0.3), hd.pan * 0.8, at);
+              st.kicks.push(st.left + at);
+              at += 0.24 + Math.random() * 0.08;
+            }
+            st.bangT = n * 0.3 + 0.9 + Math.random() * 1.6;
           }
-          st.bangT = n * 0.3 + 0.9 + Math.random() * 1.6;
           g.dread = Math.max(g.dread, 0.9);
         }
-        while (st.kicks.length && st.kicks[0] <= st.left) { st.kicks.shift(); st.kick = 0.2; shakeDust(); }
+        while (st.kicks.length && st.kicks[0] <= st.left) {
+          st.kicks.shift(); st.kick = 0.26; shakeDust();
+          c.foot.shake = Math.max(c.foot.shake, 0.25 / (1 + hd.dist / 6));
+        }
       }
       // At the fence it stops. Dead quiet. If he turns round: the parcel has been taken in, the
       // light is on again, and she is at the window.

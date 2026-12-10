@@ -43,7 +43,11 @@ export class Audio {
     this.muffle.type = 'lowpass'; this.muffle.frequency.value = 18000;
     this.master = ctx.createGain(); this.master.gain.value = 0.9;
     this.out = ctx.createGain(); this.out.gain.value = this.volume * this.volume;
-    this.muffle.connect(this.master).connect(this.out).connect(ctx.destination);
+    // A limiter at the very end: the loudest scares hit hard without breaking up into clipping.
+    this.limit = ctx.createDynamicsCompressor();
+    this.limit.threshold.value = -2; this.limit.knee.value = 0; this.limit.ratio.value = 20;
+    this.limit.attack.value = 0.002; this.limit.release.value = 0.2;
+    this.muffle.connect(this.master).connect(this.out).connect(this.limit).connect(ctx.destination);
     this.verbIn = ctx.createGain();
     const verb = ctx.createConvolver(); verb.buffer = impulse(ctx);
     this.verbIn.connect(verb).connect(this.muffle);
@@ -398,10 +402,22 @@ export class Audio {
   }
   // A fist, or worse, on the inside of a shut wooden door: the boom of the panel and the rattle
   // of it in its frame.
+  // The first blow on the shut door at Ashby: a slam from the other side, the frame cracking, a
+  // stinger on top of it and the heart going.
+  bangScare(vol = 1, pan = 0) {
+    if (!this.ready) return;
+    this.play('slam', { vol: vol * 1.4, pan, lp: 2600, rate: 0.85, verb: 0.5 });
+    this.bang(vol * 1.3, pan);
+    this.tone({ freq: 48, to: 26, dur: 0.7, vol: vol * 0.9, pan });                      // the boom in the chest
+    this.burst({ freq: 3200, type: 'bandpass', q: 1.5, dur: 0.35, vol: vol * 0.35, when: 0.01, pan });   // wood splitting
+    this.play('sting', { vol: 1.3, verb: 0.3, when: 0.02 });
+    this.heartbeat(7, 0.55, 0.3);
+  }
   bang(vol = 1, pan = 0, when = 0) {
     if (!this.ready) return;
     if (!this.play('thud', { vol, pan, when, lp: 1100, rate: 0.72, verb: 0.45 })) this.burst({ freq: 150, dur: 0.3, vol, when, pan });
     this.play('knock', { vol: vol * 0.7, pan, when, lp: 1800, rate: 0.62, dur: 0.25 });
+    this.play('slam', { vol: vol * 0.5, pan, when, lp: 1500, rate: 1.15, dur: 0.35 });     // the whole door shaking in its frame
     this.tone({ freq: 72, to: 40, dur: 0.28, vol: vol * 0.5, when, pan });
     this.burst({ freq: 2600, type: 'bandpass', q: 3, dur: 0.12, vol: vol * 0.15, when: when + 0.02, pan });   // the latch rattling
   }

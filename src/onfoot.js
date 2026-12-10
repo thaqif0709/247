@@ -14,6 +14,7 @@ export class OnFoot {
   constructor(scene) {
     this.pos = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0;
+    this.shake = 0;   // a flinch: set it to 1 and the head jerks and shudders, then settles
     this.speed = 0;           // current walking speed
     this.phase = 0;           // footsteps walked, fractional
     this.active = false;
@@ -157,6 +158,7 @@ export class OnFoot {
    * @param bounds    { inv, fwd, x0, x1, z0, z1 }: he is kept inside this box
    */
   update(dt, keys, solids, bounds) {
+    this.shake *= Math.exp(-dt * 4);
     const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
     const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
     const want = f || r ? WALK * (f < 0 ? 0.7 : 1) * (this.carrying ? 0.9 : 1) * this.drag : 0;
@@ -209,8 +211,9 @@ export class OnFoot {
     const a = Math.min(1, this.speed / WALK);
     const bob = -Math.abs(Math.sin(this.phase * Math.PI)) * 0.045 * a;
     const sway = Math.sin(this.phase * Math.PI) * 0.018 * a;
-    this.rig.position.set(this.pos.x, EYE_HEIGHT + bob, this.pos.z);
-    this.rig.rotation.set(this.pitch, this.yaw, sway * 0.4);
+    const j = this.shake > 0.01 ? this.shake : 0, r = () => (Math.random() - 0.5) * j;
+    this.rig.position.set(this.pos.x + r() * 0.06, EYE_HEIGHT + bob + r() * 0.05 - j * 0.04, this.pos.z + r() * 0.06);
+    this.rig.rotation.set(this.pitch + r() * 0.05 + j * 0.06, this.yaw + r() * 0.05, sway * 0.4 + r() * 0.04);
     // The hands lag the bob a little, and the torch dips when he looks steeply up or down.
     this.right.position.set(0.25 - sway, -0.24 - bob * 0.6, -0.46);
     // The parcel is heavier: it dips later and further, and rocks a little from foot to foot.
