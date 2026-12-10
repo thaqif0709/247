@@ -42,12 +42,12 @@
  "...hello? ...is anyone on Route 9 tonight?": {
   "id": "voice_08",
   "who": "???",
-  "dur": 3.79
+  "dur": 3.58
  },
  "...it's so cold out here.": {
   "id": "voice_09",
   "who": "???",
-  "dur": 2.04
+  "dur": 1.85
  },
  "Hon? Lost you there for a second. Next one's a house set back off the road. The Ashby place. Path's a little overgrown, and nobody's answered that door in years, so just leave it on the porch.": {
   "id": "marge_10",
@@ -57,7 +57,7 @@
  "...please. ...I can see your lights.": {
   "id": "voice_11",
   "who": "???",
-  "dur": 3.41
+  "dur": 3.19
  },
  "Last one, hon. Old Calder petrol station on your left. Been shut since before my time. Drop box is by the kiosk door, and then you're all done.": {
   "id": "marge_12",
@@ -132,7 +132,7 @@
  "Ray. Ray, wake up.": {
   "id": "whisper_26",
   "who": "WHISPER",
-  "dur": 2.86
+  "dur": 2.88
  },
  "You didn't stop.": {
   "id": "whisper_27",
@@ -147,7 +147,7 @@
  "Stop the lorry.": {
   "id": "whisper_29",
   "who": "WHISPER",
-  "dur": 1.97
+  "dur": 1.92
  },
  "I'm right behind you.": {
   "id": "whisper_30",
@@ -157,7 +157,7 @@
  "Why didn't you stop?": {
   "id": "whisper_31",
   "who": "WHISPER",
-  "dur": 2.16
+  "dur": 2.11
  },
  "Help me.": {
   "id": "whisper_32",
@@ -167,7 +167,7 @@
  "Two forty seven. It's always two forty seven.": {
   "id": "whisper_33",
   "who": "WHISPER",
-  "dur": 3.67
+  "dur": 3.6
  },
  "That's the night, hon. Nice and easy now. The north yard's about a kilometre up, you can't miss the lights.": {
   "id": "marge_34",
@@ -233,11 +233,6 @@
   "id": "ray_46",
   "who": "RAY",
   "dur": 0.91
- },
- "No. ...Not again.": {
-  "id": "ray_47",
-  "who": "RAY",
-  "dur": 1.27
  },
  "Jesus!": {
   "id": "ray_48",

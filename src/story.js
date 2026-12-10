@@ -9,7 +9,6 @@ export const RAY = {
   intro: "Evenin', Marge. Yeah, I'll take it slow.",
   clock: "...Two forty-seven?",
   verge1: "...What the hell was that?",
-  verge2: "No. ...Not again.",
   mirror: "Jesus!",
   limTurn: "...Hello? ...Somebody there?",
   radioOn: "...I didn't leave that on.",
@@ -91,11 +90,6 @@ export const BEATS = [
   },
 
   // ---- Ashby House to the petrol station (KM 111.7 to 113.2) ----
-  {
-    // She is on the verge again.
-    id: 'leg3-figure', when: (g) => g.dropsDone === 2 && g.km >= 112.08 && g.km < 112.3 && !g.auto,
-    run: (g) => g.vergeFigure(),
-  },
   {
     // The phone decides you have already arrived somewhere else.
     id: 'gps-glitch', when: (g) => g.dropsDone === 2 && g.km >= 112.38 && g.km < 112.6 && !g.auto,

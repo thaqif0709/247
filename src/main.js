@@ -1022,7 +1022,7 @@ function updateFigure() {
   const ahead = g.figureS - g.s;
   if (ahead < 16 || (ahead < 45 && g.blinkT > 0) || g.micro > 0 || g.onFoot) {
     figure.visible = false; g.figureS = 0;
-    if (ahead < 60) { g.dread = Math.max(g.dread, 0.7); audio.vanish(); if (g.figureSeen) setTimeout(() => g.ray(g.dropsDone === 0 ? 'verge1' : 'verge2', true), 700); }
+    if (ahead < 60) { g.dread = Math.max(g.dread, 0.7); audio.vanish(); if (g.figureSeen) setTimeout(() => g.ray('verge1', true), 700); }
     return;
   }
   const p = roadPoint(g.figureS, -3.7);   // on the very edge of the road, just past the white line

@@ -373,13 +373,13 @@ export function buildAshbyHouse(place) {
     dustMat.opacity = Math.min(1, dustLife / 0.6) * 0.75;
   };
 
-  // Where the parcel is left: on the boards beside the door.
-  const dropAt = V(HF + 0.7, 0.2, 2.45);
+  // Where the parcel is left: on the boards right in front of the door (clear of its swing).
+  const dropAt = V(HF + 0.75, 0.2, DOOR_Z + DOOR_W / 2);
   const parcel = new THREE.Group();
   const card = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.36), mat(0x8a6a45, { roughness: 1 }));
   const tape = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.202, 0.362), mat(0xb9a57a, { roughness: 0.7 }));
   parcel.add(card, tape);
-  parcel.position.copy(dropAt); parcel.rotation.y = 0.35;
+  parcel.position.copy(dropAt); parcel.rotation.y = 0.15;
   parcel.visible = false;
   local.add(parcel);
 
@@ -449,7 +449,7 @@ export function buildAshbyHouse(place) {
   return {
     colliders,
     slot: dropAt,
-    slotStand: V(HF + 1.7, 0, dropAt.z),
+    slotStand: V(HF + 1.8, 0, dropAt.z),
     bounds: { x0: HF + 0.38, x1: 7.5, z0: FIELD.z0 + 0.4, z1: FIELD.z1 - 0.4 },
     buzzAt: V(HF, 2, 0),
     buzz: 0,
