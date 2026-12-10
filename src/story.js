@@ -14,7 +14,7 @@ export const RAY = {
   radioOn: "...I didn't leave that on.",
   latched: "It's latched, Marge. I checked it twice.",
   radioOff: "...That radio's off. That radio is off.",
-  ashbyScare: "Nope. Nope, nope, nope!",
+  ashbyScare: "Oh, hell no.",
   ashbyWindow: "...Who are you?",
   harrow: "Harrow Lane? I'm nowhere near Harrow Lane.",
   leg3: "Who is this? ...Who's on this channel?",
