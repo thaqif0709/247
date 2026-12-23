@@ -761,6 +761,12 @@ function landOnFoot(tr) {
     // (each keeps its place's own box as prototype, so a place can move one or switch it off)
     ...place.colliders.map((c) => Object.assign(Object.create(c), { inv: pInv, fwd: place.local.matrixWorld.clone() }))];
   g.drop.bounds = { ...place.bounds, inv: pInv, fwd: place.local.matrixWorld.clone() };
+  // (Wherever he stopped, the whole lorry and a walk round it are inside what he may walk on.)
+  for (const [lx, lz] of [[-3.6, -4], [3.6, -4], [-3.6, 15.5], [3.6, 15.5]]) {
+    v1.set(lx, 0, lz).applyMatrix4(lorry.group.matrixWorld).applyMatrix4(pInv);
+    const bb = g.drop.bounds;
+    bb.x0 = Math.min(bb.x0, v1.x); bb.x1 = Math.max(bb.x1, v1.x); bb.z0 = Math.min(bb.z0, v1.z); bb.z1 = Math.max(bb.z1, v1.z);
+  }
   foot.enter(foot.rig.position.x, foot.rig.position.z, tr.yaw);
   foot.pitch = tr.pitch;
   foot.right.visible = true; foot.left.visible = foot.carrying;
