@@ -99,7 +99,15 @@
     #endcard .again[hidden] { display: none; }
     #endcard .note { max-width: 46ch; text-align: center; line-height: 1.7;
     }
-    #nights { display: flex; gap: 10px; align-items: center; font-size: clamp(8px, 0.85vw, 11px); cursor: default; }
+    #coop { margin-top: 14px; font-size: clamp(11px, 1.1vw, 16px); color: var(--paper); opacity: 0.9; }
+#coop button, #coop input { font: inherit; background: var(--ink); color: var(--paper); border: 2px solid var(--mid); padding: 2px 10px; cursor: pointer; }
+#coop input { width: 4.2em; text-align: center; text-transform: uppercase; letter-spacing: 0.2em; cursor: text; }
+#coop button:hover { border-color: var(--accent); color: var(--accent); }
+#coop.busy button, #coop.busy input, #coop.busy span { display: none; }
+#coop-status { min-height: 1.2em; margin-top: 6px; }
+#coop-status.code, #coop-status.ok { color: var(--accent); }
+#coop-status.bad { color: var(--accent); text-decoration: underline; }
+#nights { display: flex; gap: 10px; align-items: center; font-size: clamp(8px, 0.85vw, 11px); cursor: default; }
     #nights button { font: inherit; width: 2.6em; padding: 8px 0; color: var(--paper); background: transparent; border: 0; box-shadow: 0 0 0 2px var(--mid); cursor: pointer; }
     #nights button.on { color: var(--ink); background: var(--accent); box-shadow: 0 0 0 2px var(--ink); }
     #nights button.far { opacity: 0.45; }
@@ -235,6 +243,7 @@
     <div class="title">2:47</div>
     <div class="sub" id="start-sub">Night 1: The Route</div>
     <div id="nights"><span>Night</span></div>
+    <div id="coop"><span>Two players:</span> <button id="coop-host" type="button">Host a game</button> <span>or</span> <input id="coop-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"> <button id="coop-join" type="button">Join</button><div id="coop-status"></div></div>
     <div id="gpu-warn" hidden>
       <b>Your browser is drawing the game without your graphics card.</b>
       It will stutter. Turn on hardware acceleration, then restart the browser:

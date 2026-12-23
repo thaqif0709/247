@@ -12,6 +12,7 @@ import { OnFoot } from './onfoot.js';
 import { NIGHT, TONIGHT, NIGHTS, FLAGS, setFlag, completeNight, goToNight, reached, resetSave } from './night.js';
 import { DONE2, DONE_RAY, SIGN_OFF } from './story2.js';
 import { installNightly } from './nightly.js';
+import { installCoop } from './coop.js';
 import { UI } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -148,6 +149,7 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (g.guest && ['KeyF', 'KeyR', 'KeyH', 'KeyQ', 'KeyC'].includes(e.code)) return;   // (the driver's switches)
   switch (e.code) {
     case 'KeyF': toggleWipers(); break;
     case 'KeyR': toggleRadio(); break;
@@ -185,12 +187,13 @@ for (const n of [1, 2, 3, 4, 5]) {
   const b = document.createElement('button');
   b.textContent = n; b.title = `Night ${n}: ${NIGHTS[n].title}`;
   b.className = n === NIGHT ? 'on' : n > reached() ? 'far' : '';
-  b.addEventListener('click', (e) => { e.stopPropagation(); if (n !== NIGHT) goToNight(n); });
+  b.addEventListener('click', (e) => { e.stopPropagation(); if (n !== NIGHT && !g.guest) goToNight(n, g.roomQuery?.() ?? ''); });
   $('nights').appendChild(b);
 }
 for (const ev of ['click', 'mousedown', 'pointerdown']) $('nights').addEventListener(ev, (e) => e.stopPropagation());
 
 function start() {
+  if (g.net?.on && !g.started && !g.mayStart()) return;
   audio.start();
   if (!g.started) { g.startS = g.s; g.time = 0; g.speed = 20; }
   g.started = true; g.paused = false;
@@ -364,10 +367,12 @@ function updateLook() {
   raycaster.setFromCamera(centre, lorry.camera);
   const hits = raycaster.intersectObjects(interactables.map((i) => i.mesh), false);
   looking = hits.length ? interactables.find((i) => i.mesh === hits[0].object) : null;
+  if (g.guest && looking && !looking.shared) looking = null;   // (the passenger keeps their hands off the driver's controls)
   const el = $('prompt');
   const awake = g.crashT <= 0 && g.micro <= 0 && !g.fade && !g.transit;
   const focusing = keys.Focus || keys.Space;   // zoomed in on a mirror or sign: keep the view clear
   if (g.cut?.prompt) { el.innerHTML = g.cut.prompt; el.hidden = false; }
+  else if (g.guest && g.peerMicro) { el.innerHTML = '<b>[E]</b> Shake him awake!'; el.hidden = false; }
   else if (focusing || g.cut) el.hidden = true;
   else if (looking && awake) {
     if (looking.when && !looking.when()) { el.hidden = true; $('dot').classList.remove('on'); return; }
@@ -384,8 +389,9 @@ function interact() {
   if (g.cut?.onUse) { g.cut.onUse(); return; }
   if (g.fade || g.transit) return;
   if (g.onFoot) { if (ui.open) return; const t = footTarget; if (t) { t.use(); if (t.hold) held = t; } return; }
+  if (g.guest && g.peerMicro) { g.fire('wake'); return; }
   if (looking?.use && (!looking.when || looking.when())) looking.use();
-  else if (g.canExit) getOut();
+  else if (g.canExit) (g.guest ? g.guestOut() : getOut());
 }
 function showCard(on) {
   $('card').hidden = !on;
@@ -406,7 +412,7 @@ function step(dt) {
   const awake = g.micro <= 0 && g.crashT <= 0 && !g.fade;
   // His hands and feet are his own unless the lorry is being put on a forecourt for him, or
   // he is half out of the door.
-  const control = awake && !g.auto && !g.transit && !g.cut;
+  const control = awake && !g.auto && !g.transit && !g.cut && !g.guest && !g.waitPeer;
 
   // Crash blackout: the world waits, then puts Ray back on the road.
   if (g.crashT > 0) {
@@ -465,7 +471,7 @@ function step(dt) {
   if (auto) { accel = auto.accel; g.throttle = accel > 0.2 ? 0.5 : 0; }
   if (cut) { accel = THREE.MathUtils.clamp(((cut.v ?? 0) - g.speed) * (cut.gain ?? 2), -(cut.brake ?? 7), 2.6); g.throttle = accel > 0.2 ? 0.7 : 0; }
   g.speed = Math.max(0, g.speed + accel * dt);
-  if (g.transit || (g.auto?.parked)) { g.speed = 0; g.throttle = 0; }
+  if (g.transit || (g.auto?.parked) || g.waitPeer) { g.speed = 0; g.throttle = 0; }
 
   const delta = (steer * 0.32) / (1 + g.speed / 5);
   const yawRate = (g.speed * Math.tan(delta)) / 5;
@@ -473,6 +479,7 @@ function step(dt) {
   const fx = -Math.sin(g.yaw), fz = -Math.cos(g.yaw);
   g.x += fx * g.speed * dt;
   g.z += fz * g.speed * dt;
+  if (g.guest) g.netFollow(dt);   // (the passenger's lorry is wherever the driver's is)
   g.s = -g.z;
   g.lat = lateralOf(g.x, g.z);
   g.offRoad = Math.abs(g.lat) > 3.4; // wheels on the shoulder / gravel
@@ -484,10 +491,10 @@ function step(dt) {
   const here = places.at(g.s, g.lat);
   const z = here?.zone;
   g.pullIn = here && !here.def.end && !g.noStop && g.dropsDone < here.def.drop && g.s > z.s0 && g.s < z.s1 && g.lat > z.d0 && g.lat < z.d1 ? here : null;
-  g.canExit = !!g.pullIn && g.speed < 0.5 && awake && !g.transit && (!g.auto || g.auto.parked) && !lorry.handsBusy && g.drink < 0;
+  g.canExit = !!g.pullIn && g.speed < 0.5 && awake && !g.transit && (!g.auto || g.auto.parked) && !lorry.handsBusy && g.drink < 0 && (!g.guest || g.peerParked);
 
   // Crashes: off the road (or into the shop front), or into another car.
-  if (!cut && ((here ? g.lat < -(here.def.crashDepth ?? 13) : Math.abs(g.lat) > 7) || (TONIGHT.traffic && traffic.collides(g.s, g.lat)))) crash();
+  if (!cut && !g.guest && ((here ? g.lat < -(here.def.crashDepth ?? 13) : Math.abs(g.lat) > 7) || (TONIGHT.traffic && traffic.collides(g.s, g.lat)))) crash();
 
   // Fatigue.
   let rate = 1 / 150;   // wide awake to asleep in about two and a half minutes
@@ -497,7 +504,7 @@ function step(dt) {
   g.windowFresh = THREE.MathUtils.clamp(g.windowFresh + (g.window ? -dt / 60 : dt / 120), 0, 1);
   const cold = g.window ? g.windowFresh : 0;
   rate *= 1 - 0.5 * cold;
-  if (cut || g.calm) rate = 0;
+  if (cut || g.calm || g.guest) rate = 0;
   g.fatigue += rate * dt;
   g.fatigue -= 0.003 * cold * dt;
   if (g.speed < 0.5) {
@@ -514,10 +521,10 @@ function step(dt) {
 
   // Blinks get longer and more frequent as fatigue rises.
   if (g.blinkT > 0) g.blinkT -= dt;
-  else if (g.fatigue > 0.3 && Math.random() < (g.fatigue - 0.25) * 0.35 * dt) { g.blinkDur = 0.18 + g.fatigue * 0.6; g.blinkT = g.blinkDur; }
+  else if (!g.guest && g.fatigue > 0.3 && Math.random() < (g.fatigue - 0.25) * 0.35 * dt) { g.blinkDur = 0.18 + g.fatigue * 0.6; g.blinkT = g.blinkDur; }
   // Microsleeps: seconds of road lost.
   if (g.micro > 0) { g.micro -= dt; if (g.micro <= 0) { g.look.pitch += 0.15; audio.ready && audio.tone({ freq: 160, to: 90, dur: 0.25, vol: 0.2 }); } }
-  else if (!g.auto && !g.transit && !cut && g.fatigue > 0.8 && Math.random() < (g.fatigue - 0.78) * 0.2 * dt) g.micro = 1.6 + Math.random() * 1.2;
+  else if (!g.guest && !g.auto && !g.transit && !cut && g.fatigue > 0.8 && Math.random() < (g.fatigue - 0.78) * 0.2 * dt) g.micro = 1.6 + Math.random() * 1.2;
 
   g.glitchT = Math.max(0, g.glitchT - dt);
   g.dread = Math.max(0, g.dread - dt * 0.05);
@@ -543,7 +550,7 @@ function step(dt) {
   updateDrink(dt);
   lorry.updateHands(dt);
   const shake = (g.speed / 28) * 0.004 + (g.offRoad ? 0.025 * Math.min(1, g.speed / 10) : 0);
-  lorry.head.position.set(EYE.x + (Math.random() - 0.5) * shake, EYE.y + (Math.random() - 0.5) * shake, EYE.z);
+  lorry.head.position.set((g.guest ? -EYE.x : EYE.x) + (Math.random() - 0.5) * shake, EYE.y + (Math.random() - 0.5) * shake, EYE.z);
   // Tipping the head back to drink: up and slightly to the side, away from the road.
   lorry.head.rotation.set(g.look.pitch + g.drinkTilt * 0.62, g.look.yaw * (1 - g.drinkTilt * 0.5), g.drinkTilt * 0.08);
   // Focus: hold right mouse or Space to narrow the view (for reading mirrors and signs).
@@ -759,13 +766,14 @@ function landOnFoot(tr) {
   foot.right.visible = true; foot.left.visible = foot.carrying;
   foot.place();
   $('dot').classList.remove('on');
+  g.onLand?.();
   if (g.drop.stage === 'out') subs.hint('The parcel is in the back of the lorry.', 6);
 }
 
 // Door shut, hands on the wheel.
 function backInCab() {
   const d = g.drop;
-  if (d.stage === 'carrying') d.stage = 'out';   // the parcel goes back with him
+  if (d.stage === 'carrying' && !d.peerHas) { d.stage = 'out'; g.onDropEvent?.('return'); }   // the parcel goes back with him
   if (d.stage === 'back') {
     d.stage = 'done';
     g.dropsDone = d.place.def.drop;
@@ -816,7 +824,7 @@ function footTargets() {
   const d = g.drop, list = [];
   const at = (local, obj) => obj.localToWorld(v1.copy(local)).clone();
   if (d.stage === 'out') list.push({ p: at(new THREE.Vector3(0, 0, 11.4), lorry.group), reach: 2.0, label: 'Take parcel', use: takeParcel });
-  if (d.stage === 'carrying') {
+  if (d.stage === 'carrying' && !d.peerHas) {
     // A place can keep its drop shut until something has been done (a puzzle): `locked` is then
     // what the prompt says instead, and nothing is delivered.
     const locked = d.place.locked?.(d);
@@ -824,7 +832,8 @@ function footTargets() {
   }
   // Anything else the place has to offer just now (a telephone that is ringing).
   for (const t of d.place.targets?.(d) ?? []) list.push({ p: at(t.local, d.place.local), reach: t.reach, label: t.label, floor: t.floor, hold: t.hold, release: t.release && (() => t.release(footCtx)), use: () => t.use(footCtx) });
-  list.push({ p: at(new THREE.Vector3(1.3, 0, 0.1), lorry.group), reach: 1.7, label: 'Get in', use: getIn });
+  if (g.guest) list.push({ p: at(g.guestDoor, lorry.group), reach: 1.7, label: 'Get in', use: g.guestIn });
+  else list.push({ p: at(new THREE.Vector3(1.3, 0, 0.1), lorry.group), reach: 1.7, label: 'Get in', use: getIn });
   return list;
 }
 // Where to go next on foot: a small amber chevron bobbing over it. The back of the lorry for
@@ -860,6 +869,7 @@ function takeParcel() {
   foot.setCarrying(true);
   audio.door(); audio.rustle();
   subs.hint(`Parcel for ${g.drop.place.def.name}. ${g.drop.place.dropHint ?? 'Slot by the shutter.'}`, 6);
+  g.onDropEvent?.('take');
 }
 function deliver() {
   const d = g.drop, def = d.place.def;
@@ -871,6 +881,7 @@ function deliver() {
   $('scanner').hidden = false;
   g.scanT = 5;
   d.place.onDeliver?.(footCtx);
+  g.onDropEvent?.('deliver');
 }
 
 function stepFoot(dt) {
@@ -922,7 +933,7 @@ function stepFoot(dt) {
   // Cold rain wakes him up a little: fatigue still climbs, but slowly. No microsleeps on his feet.
   g.fatigue = THREE.MathUtils.clamp(g.fatigue + (0.4 / 360) * dt, 0, 1);
   if (g.blinkT > 0) g.blinkT -= dt;
-  else if (g.fatigue > 0.3 && Math.random() < (g.fatigue - 0.25) * 0.35 * dt) { g.blinkDur = 0.18 + g.fatigue * 0.6; g.blinkT = g.blinkDur; }
+  else if (!g.guest && g.fatigue > 0.3 && Math.random() < (g.fatigue - 0.25) * 0.35 * dt) { g.blinkDur = 0.18 + g.fatigue * 0.6; g.blinkT = g.blinkDur; }
   g.glitchT = Math.max(0, g.glitchT - dt);
   g.dread = Math.max(0, g.dread - dt * 0.05);
 
@@ -1057,27 +1068,29 @@ function updateEnding(dt) {
 }
 // The end card. By default the night is done and the next one is offered; an ending of the
 // whole game passes its own words (and `final`, which offers Night 1 again with nothing kept).
-function endNight({ sub, note, final = false } = {}) {
+function endNight({ sub, note, final = false } = {}, remote = false) {
   if (g.ended) return;
   g.ended = true;
+  if (!remote) g.fire?.('end', { sub, note, final });
   $('end-sub').innerHTML = sub ?? `Night ${NIGHT}: ${TONIGHT.title} &middot; End`;
   $('end-note').textContent = note ?? '';
   const next = $('next');
-  if (final) { resetSave(); next.textContent = 'Drive Night 1 again'; next.onclick = () => goToNight(1); $('again').hidden = true; }
+  if (final) { resetSave(); next.textContent = 'Drive Night 1 again'; next.onclick = () => goToNight(1, g.roomQuery?.() ?? ''); $('again').hidden = true; }
   else {
     completeNight();
     next.hidden = NIGHT >= 5;
     next.textContent = `Continue: Night ${NIGHT + 1}`;
-    next.onclick = () => goToNight(NIGHT + 1);
+    next.onclick = () => goToNight(NIGHT + 1, g.roomQuery?.() ?? '');
     $('again').textContent = `Drive Night ${NIGHT} again`;
   }
+  if (g.guest && g.net?.on) { next.textContent = 'Waiting for the host to choose\u2026'; next.onclick = null; $('again').hidden = true; }
   $('endcard').hidden = false;
   g.noPause = true;   // (letting go of the mouse is not a pause now)
   document.exitPointerLock?.();
   if (audio.ready) audio.out.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.8);
 }
 g.endNight = endNight;
-$('again').addEventListener('click', () => goToNight(NIGHT));
+$('again').addEventListener('click', () => goToNight(NIGHT, g.roomQuery?.() ?? ''));
 
 function clockText() {
   const mins = TONIGHT.start + g.clockShift + Math.floor(g.time / 4); // one game minute every 4 seconds
@@ -1086,6 +1099,7 @@ function clockText() {
 }
 
 function crash() {
+  g.fire?.('crash');
   g.crashT = 2.8; g.crashes++;
   g.speed = 0; g.micro = 0; g.auto = null;
   audio.crash();
@@ -1237,13 +1251,15 @@ resize();
 road.update(g.s, g.time);
 places.update(g.s, g.time);
 
-installNightly({ LANE, START_S, TONIGHT_START: TONIGHT.start, g, scene, lorry, foot, audio, subs, ui, road, places, traffic, rain, pixel, keys, renderer, june, makeWoman, placeOnLane, clockText, endNight, interactables, setFlag, $ });
+installCoop({ g, lorry, foot, scene, places, audio, subs, footCtx, $, start, landOnFoot, backInCab, fadeThrough, endNight, marker, keys });
+installNightly({ LANE, START_S, TONIGHT_START: TONIGHT.start, g, scene, lorry, foot, audio, subs, ui, road, places, traffic, rain, pixel, keys, renderer, june, makeWoman, placeOnLane, clockText, endNight, interactables, setFlag: (f) => g.fire('flag', f), $ });
 
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (!g.paused) {
+    g.coopTick?.(dt);
     for (let i = g.warp ?? 1; i > 0; i--) step(dt);   // (g.warp: a testing aid, several steps a frame)
     // Each subtitle plays its recorded line (the radio only if it is on); the old babble stands in
     // for any line without a recording. Returns the line's length so the subtitle waits for it.

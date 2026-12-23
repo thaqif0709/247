@@ -1,0 +1,10 @@
+{
+  "name": "two-forty-seven-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pairs two players of 2:47 by room code and relays their messages.",
+  "scripts": { "start": "node index.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}

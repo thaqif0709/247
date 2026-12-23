@@ -77,7 +77,8 @@ export function installNightly(ctx) {
     return { fig: f, wet };
   })();
   g.passenger = null;
-  const seatHer = () => { passenger.fig.visible = true; passenger.wet.material.opacity = 0; };
+  // (With two players the passenger seat is taken: she sits between them.)
+  const seatHer = () => { const x = g.net?.live ? 0 : -0.55; passenger.fig.position.x = x; passenger.wet.position.x = x; passenger.fig.visible = true; passenger.wet.material.opacity = 0; };
 
   // ---------- Night 3: the hitchhiker ----------
   const hiker = (() => {
@@ -202,7 +203,8 @@ export function installNightly(ctx) {
   phoneHit.layers.set(LAYER_MAIN_ONLY);
   lorry.group.add(phoneHit);
   const ringing = () => g.call?.kind === 'dispatch' && g.call.state === 'ringing';
-  interactables.push({ mesh: phoneHit, key: 'E', label: () => 'Answer dispatch', when: ringing, use: () => answer() });
+  interactables.push({ mesh: phoneHit, key: 'E', label: () => 'Answer dispatch', when: ringing, shared: true, use: () => g.fire('answer') });
+  g.onFire('answer', () => answer());
   g.dispatchCall = () => {
     // Make the clock say ten past three.
     const [h, m] = clockText().split(':').map(Number);
