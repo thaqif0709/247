@@ -306,8 +306,9 @@ export function buildFlats(place) {
           }
           c.audio.click(); order(to);
         };
-        if (carAt !== 4) list.push({ local: PANEL, reach: 1.6, label: 'Press 4', use: go(4) });
-        if (carAt !== 0) list.push({ local: new THREE.Vector3(PANEL.x, PANEL.y, -PANEL.z), reach: 1.6, label: 'Press G', use: go(0) });
+        // (the buttons ride with the car)
+        if (carAt !== 4) list.push({ local: new THREE.Vector3(PANEL.x, carAt * H + PANEL.y, PANEL.z), reach: 1.6, label: 'Press 4', use: go(4) });
+        if (carAt !== 0) list.push({ local: new THREE.Vector3(PANEL.x, carAt * H + PANEL.y, -PANEL.z), reach: 1.6, label: 'Press G', use: go(0) });
       }
       // On a landing with the car somewhere else: call it.
       if (!inCar && !ride && carAt !== me.floor && (me.floor === 0 || UP.includes(me.floor)))
