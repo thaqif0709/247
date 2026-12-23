@@ -383,7 +383,7 @@ function updateLook() {
 function interact() {
   if (g.cut?.onUse) { g.cut.onUse(); return; }
   if (g.fade || g.transit) return;
-  if (g.onFoot) { if (ui.open) return; if (footTarget) { footTarget.use(); if (footTarget.hold) held = footTarget; } return; }
+  if (g.onFoot) { if (ui.open) return; const t = footTarget; if (t) { t.use(); if (t.hold) held = t; } return; }
   if (looking?.use && (!looking.when || looking.when())) looking.use();
   else if (g.canExit) getOut();
 }
