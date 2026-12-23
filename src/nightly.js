@@ -273,13 +273,14 @@ export function installNightly(ctx) {
   // white dress in the headlights, the stop, her in the mirror, his hand on the door. Whatever
   // the player presses, he drives away.
   const victim = ctx.makeWoman(0, 0xb0aea4, false);
+  victim.visible = false;
   let flash = null;
   g.afterDrop = (d) => { if (NIGHT === 4) g.flashArmed = { s: g.s }; };
   const prompt = (t) => `<b>[E]</b> ${t}`;
   if (NIGHT === 4) ticks.push((dt) => {
     if (g.flashArmed && !flash && driving() && g.s > g.flashArmed.s + 260 && !subs.speaking) {
       flash = { stage: 0, t: 0 }; g.flashArmed = null;
-      g.cut = { v: 17 }; g.fatigue = 1; g.micro = 2.4; g.dread = 0.8; g.ray('logbook');
+      g.cut = { v: 17 }; g.fatigue = 1; g.micro = 2.4; g.dread = 0.8;
     }
     const f = flash;
     if (!f) return;
