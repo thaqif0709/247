@@ -649,7 +649,7 @@ export class Places {
   // The live place whose plot or soft verge contains road position (s, d), if any: ground a
   // lorry may drive on.
   at(s, d) {
-    for (const p of this.built.values()) if (s > p.verge.s0 && s < p.verge.s1 && d < -3 && d > -p.def.depth) return p;
+    for (const p of this.built.values()) if (s > p.verge.s0 && s < p.verge.s1 && d < (p.def.noAuto ? 0.6 : -3) && d > -p.def.depth) return p;
     return null;
   }
   // The next live place up the road whose drop is still to do (`done` = drops made so far).
@@ -681,7 +681,8 @@ export class Places {
     place.local.rotation.y = roadYaw(def.s);
     place.group.add(place.local);
     // Pull-in zone, in road coordinates: where the lorry (its cab) has to stop.
-    place.zone = { s0: def.s - def.half + 4, s1: def.s + def.half - 2, d0: -12.4, d1: -4.7 };
+    // (Where the lorry is not pulled in for him, stopping in the lane outside will do.)
+    place.zone = { s0: def.s - def.half + 4, s1: def.s + def.half - 2, d0: -12.4, d1: def.noAuto ? 0.6 : -4.7 };
     place.verge = def.verge;
     // Where the cab comes to rest when the lorry pulls in: just past the shop, so the trailer
     // lies along the front of it.

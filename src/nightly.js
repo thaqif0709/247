@@ -135,6 +135,7 @@ export function installNightly(ctx) {
     g.hitching = n >= 3;
   };
   const endSight = () => { hiker.fig.visible = false; sight = null; };
+  g.hitchAhead = () => (sight ? sight.s - g.s : null);   // (for tests)
   const pickUp = () => {
     const n = sight.n;
     endSight();
