@@ -2,7 +2,7 @@
 
 A first-person, story-driven horror game about a night-shift lorry driver on Route 9. It runs in the browser with [Three.js](https://threejs.org) and uses a dithered pixel-art look.
 
-This is the **Night 1 prototype**. It includes the dark looping road, the right-hand-drive cab, rain and wipers, side mirrors, fatigue, rare oncoming traffic, Marge on the radio, the 2:47 clock glitch, June's first appearance, which only shows in a mirror, and the night's three delivery stops, where you get out and walk a parcel to where it goes: a shuttered shop, a derelict house behind a field of long grass, and a dead petrol station.
+All five nights are in, with three endings, and it can be played alone or by two people (one drives, one rides; see *Two players*). The first screen has a row of night buttons; finishing a night unlocks the next and the game remembers where you got to.
 
 Story and design doc: [2:47 — Story Draft](https://claude.ai/artifact/QBPSYGaBjij5VXiriiqLba)
 
@@ -17,6 +17,28 @@ python3 -m http.server 8000
 Then open <http://localhost:8000>. There's no build step and nothing to install: Three.js is bundled in `vendor/three/`.
 
 To share it online, turn on GitHub Pages for this repo (Settings → Pages → deploy from the `main` branch, root folder).
+
+## The five nights
+
+| Night | Where it goes | What is new |
+|---|---|---|
+| 1 · The Route | Lim's Sundry Store, Ashby House, Calder Petrol Station, the north yard | The rules, the road, a fourth parcel on the manifest |
+| 2 · Wrong Addresses | Route 9 Motel (room 7 of six), Ashby House again, Marlow Court flats (a lift, a corridor, unit 407) | Places that should not have post. A voice on the CB. Something on the wipers |
+| 3 · The Hitchhiker | St. Anne's Chapel, Sunrise Coin Laundry | A woman thumbing a lift, four times, worse each time. Stop for her or do not. After 3:00, dispatch rings |
+| 4 · The Loop | Route 9 Truck Stop | Kilometre 113, again and again. His own lorry, already parked. What he remembers |
+| 5 · The Last Delivery | 41 Harrow Lane | One package, from R. Cole. Nobody on the radio. Stop the lorry yourself, or drive on |
+
+Endings: **A** stop at the house and leave what he wrote; **B** drive on to Kessler Bridge; **C** (only if, on Night 3, he stopped for her *and* answered the call) drive on with her in the cab.
+
+Every place has one small puzzle before it will take the parcel (a code to find, something to switch on) and its own scare. `?night=3` in the address starts on that night; `?flags=stopped,answered` sets what Night 3 would have.
+
+## Two players
+
+On the first screen one player presses **Host a game** and gets a four-letter room code; the other types it and presses **Join**. The host drives. The guest rides in the passenger seat (and can shake the driver awake when his eyes close); out of the lorry both walk about, each seeing the other and the other's torch. There is one parcel between them.
+
+With two players each place's puzzle needs both: one holds a switch, a handle or a gate, or reads something out, while the other works the lock somewhere the first cannot see.
+
+The two browsers talk through a small relay (`server/`, a Node WebSocket server that only pairs two players by code and passes messages between them; it holds no game state). The public one sleeps when idle and can take up to a minute to wake for the first connection. To use your own: `cd server && npm install && npm start`, then add `?relay=ws://localhost:8787` to the game's address.
 
 ## Controls
 
@@ -70,6 +92,12 @@ The cab's switches (F, H, R, Q, C) do nothing while you're out of the cab.
 | `audio/sfx/` | Recorded effects (CC0, from Freesound): knocks, roof thud and drag, wail, creaks, jumpscare sting, heartbeat, door creak and slam, footsteps on boards and gravel, long grass, payphone bell, radio static. `slices.js` says where single footfalls start |
 | `audio/vo/` | Voice lines made with Chatterbox TTS, one MP3 per subtitle, plus June's whispers. `lines.json` maps each subtitle's text to its clip |
 | `audio/CREDITS.md` | Where every sound and voice came from |
+| `src/night.js` | Which night it is, what has been reached and decided (saved in the browser), and each night's weather |
+| `src/story2.js` | The script for Nights 2 to 5 |
+| `src/nightly.js` | What happens on Nights 2 to 5 between the places: the hitchhiker and the passenger, the call, the loop, the memory, Kessler Bridge, morning, the endings |
+| `src/motel.js`, `chapel.js`, `laundry.js`, `truckstop.js`, `flats.js` | The later nights' places. `PLACES.md` is the guide to writing one |
+| `src/ui.js` | Notes held up to read, and keypads |
+| `src/net.js`, `src/coop.js`, `server/` | Two players: the connection, what is shared, and the relay |
 | `src/story.js` | Night 1 script beats and subtitles |
 | `src/hands.js` | Ray's hands: one sculpted mesh per hand (bones blended in a distance field, then meshed), fingers wrapped round the rim |
 | `fonts/` | Press Start 2P and VT323 pixel fonts (SIL Open Font License) |

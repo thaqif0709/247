@@ -328,6 +328,7 @@ export function installNightly(ctx) {
         break;
       case 4: { // the mirror
         const p = roadPoint(g.s - 8.2, g.lat + 2.2);
+        june.visible = true;
         june.position.set(p.x, 0.16, p.z);
         june.rotation.z = 0.12 * Math.sin(f.t * 2.1) + (f.t > 2 ? 0.22 * Math.max(0, Math.sin((f.t - 2) * 1.6)) : 0);   // trying to lift her arm
         if (f.t > 6) {

@@ -1,3 +1,4 @@
+import { buildStub } from './stub.js';
 // Delivery places: set pieces beside Route 9, one for each of a night's drops. The road is the
 // same every night; the places the parcels go to are not. Lim's is built here; the others have
 // a file each (house.js, station.js) and share the tools in placekit.js.
@@ -613,6 +614,7 @@ const ALL_PLACES = [
   },
 ];
 // Only tonight's places exist.
+const STUB = new URLSearchParams(location.search).has('stub');
 export const PLACES = ALL_PLACES.filter((p) => p.night === NIGHT);
 export const DROPS_PER_NIGHT = PLACES.filter((p) => !p.end).length;   // tonight's deliveries, in order
 
@@ -684,7 +686,8 @@ export class Places {
     // Where the cab comes to rest when the lorry pulls in: just past the shop, so the trailer
     // lies along the front of it.
     place.park = { s: def.s + 3, d: -8 };
-    const [built, lights] = collectLights(() => def.build(place));
+    // (?stub in the address puts the stand-in place everywhere: a testing aid for the nights' own events)
+    const [built, lights] = collectLights(() => (STUB && !def.end && !def.variant ? buildStub : def.build)(place));
     Object.assign(place, built);
     place.lights = lights;
     this.scene.add(place.group);
