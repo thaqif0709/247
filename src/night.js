@@ -30,7 +30,9 @@ export function completeNight() {
 }
 export function goToNight(n, extra = '') {
   save.night = clampNight(n); write();
-  location.href = location.pathname + `?night=${save.night}${extra}`;
+  // (a relay or a testing switch given in the address stays in it)
+  const q = new URLSearchParams(location.search), keep = ['relay', 'stub'].filter((k) => q.has(k)).map((k) => `&${k}${q.get(k) ? '=' + encodeURIComponent(q.get(k)) : ''}`).join('');
+  location.href = location.pathname + `?night=${save.night}${extra}${keep}`;
 }
 // Back to the first night with nothing remembered (after an ending).
 export function resetSave() { save.night = 1; save.flags = {}; for (const k of Object.keys(FLAGS)) delete FLAGS[k]; write(); }

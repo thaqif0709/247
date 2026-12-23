@@ -902,7 +902,9 @@ function stepFoot(dt) {
   for (const t of footTargets()) {
     const dx = t.p.x - foot.pos.x, dz = t.p.z - foot.pos.z, dist = Math.hypot(dx, dz);
     if (t.floor !== undefined && t.floor !== foot.floor) continue;
-    if (dist < t.reach && (dx * fwd.x + dz * fwd.z) / (dist || 1) > 0.25 && (!footTarget || dist < footTarget.dist)) footTarget = { ...t, dist };
+    // (Of several in reach, the one he is facing most squarely; nearness settles a tie.)
+    const facing = (dx * fwd.x + dz * fwd.z) / (dist || 1), score = facing - dist * 0.06;
+    if (dist < t.reach && facing > 0.25 && (!footTarget || score > footTarget.score)) footTarget = { ...t, dist, score };
   }
   const el = $('prompt');
   if (ui.open) footTarget = null;
