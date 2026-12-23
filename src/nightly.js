@@ -496,8 +496,10 @@ export function installNightly(ctx) {
         const lorryAt = lorry.group.position, facing = foot.forward(new THREE.Vector3());
         const toLorry = Math.atan2(lorryAt.x - foot.pos.x, lorryAt.z - foot.pos.z);
         if (e.stage === 0 && e.t > 5 && !subs.speaking) { e.stage = 1; e.t = 0; startDawn(0.06); }
-        // While his back is to the road, the lorry goes.
-        if (e.stage === 1 && e.t > 4 && facing.x * Math.sin(toLorry) + facing.z * Math.cos(toLorry) < 0.2) { e.stage = 2; e.t = 0; lorry.group.position.y = -400; lorry.group.updateMatrixWorld(true); g.lorryGone = true; }
+        // While his back is to the road (or in the blink of an eye, if he never turns it), the lorry goes.
+        const near = Math.hypot(lorryAt.x - foot.pos.x, lorryAt.z - foot.pos.z) < 17;
+        if (e.stage === 1 && ((e.t > 4 && facing.x * Math.sin(toLorry) + facing.z * Math.cos(toLorry) < 0.2) || near)) { e.stage = 1.5; e.t = 0; g.blinkDur = 0.6; g.blinkT = 0.6; }
+        if (e.stage === 1.5 && e.t > 0.25) { e.stage = 2; e.t = 0; lorry.group.position.y = -400; lorry.group.updateMatrixWorld(true); g.lorryGone = true; for (const c of g.drop?.solids?.slice(0, 2) ?? []) c.off = true; }
         if (e.stage === 2 && (e.t > 9 || (e.t > 2.5 && facing.x * Math.sin(toLorry) + facing.z * Math.cos(toLorry) > 0.7))) { e.stage = 3; e.t = 0; g.ray('n5light', true); }
         if (e.stage === 3 && e.t > 7) { e.stage = 4; endNight({ sub: 'Ending A &middot; Stop', note: 'He left it on the porch. When he turned round the lorry was gone, and the sky was getting light.', final: true }); }
         return;

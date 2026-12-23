@@ -761,7 +761,7 @@ export function buildAshbyHouse(place) {
   const PAGE = '<p><b>02:43</b>&nbsp; Hit something. KM 111.9. Stopped.</p><p><b>02:44</b>&nbsp; A girl. White dress. She is on the road behind me. She is moving.</p><p><b>02:45</b>&nbsp; I have my hand on the door.</p><p><b>02:47</b>&nbsp; Drove on.</p><p style="margin-top:1em">It is the page from his own logbook, torn out along the wire. Under the last line, in a different pen, a year newer:</p><p><i>Her name was June. She lived at number 41. I am sorry. I should have stopped.</i></p>';
   let gone = null;
   return {
-    ...base, follow: false,
+    ...base, follow: false, silentDone: true,
     dropHint: 'Up the path, to her door.',
     targetLabel: 'Leave it at her door',
     locked: () => (sv.read ? null : 'Open the package'),

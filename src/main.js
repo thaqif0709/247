@@ -832,6 +832,7 @@ function footTargets() {
   }
   // Anything else the place has to offer just now (a telephone that is ringing).
   for (const t of d.place.targets?.(d) ?? []) list.push({ p: at(t.local, d.place.local), reach: t.reach, label: t.label, floor: t.floor, hold: t.hold, release: t.release && (() => t.release(footCtx)), use: () => t.use(footCtx) });
+  if (g.lorryGone) return list;
   if (g.guest) list.push({ p: at(g.guestDoor, lorry.group), reach: 1.7, label: 'Get in', use: g.guestIn });
   else list.push({ p: at(new THREE.Vector3(1.3, 0, 0.1), lorry.group), reach: 1.7, label: 'Get in', use: getIn });
   return list;
