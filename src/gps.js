@@ -194,15 +194,16 @@ export class PhoneNav {
     g.fillStyle = '#9fb8bc'; g.font = `bold 16px ${FONT}`;
     g.fillText(open ? 'Connected' : 'Incoming call', cx, 34);
     g.fillStyle = '#ffffff'; g.font = `bold 26px ${FONT}`;
-    g.fillText('CALDER', cx, 78); g.fillText('PAYPHONE', cx, 106);
+    const who = call.who ?? ['CALDER', 'PAYPHONE'];
+    g.fillText(who[0], cx, 78); g.fillText(who[1], cx, 106);
     g.fillStyle = '#9fb8bc'; g.font = `bold 15px ${FONT}`;
-    g.fillText(open ? `0:${String(Math.floor(call.t)).padStart(2, '0')}` : 'Route 9', cx, 130);
+    g.fillText(open ? `0:${String(Math.floor(call.t)).padStart(2, '0')}` : call.sub ?? 'Route 9', cx, 130);
     if (!open) {
       // The answer and decline buttons, pulsing; neither is pressed.
       const pulse = 1 + 0.15 * Math.sin(call.t * 9);
       for (const [x, col] of [[cx - 52, '#2fbf4a'], [cx + 52, '#e0362a']]) { g.fillStyle = col; g.beginPath(); g.arc(x, H - 42, 17 * pulse, 0, Math.PI * 2); g.fill(); }
     }
-    this.text = open ? 'Connected: CALDER PAYPHONE' : 'Incoming call: CALDER PAYPHONE';
+    this.text = `${open ? 'Connected' : 'Incoming call'}: ${who.join(' ')}`;
     this.tex.needsUpdate = true;
   }
 }

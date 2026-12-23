@@ -1,20 +1,23 @@
 // Falling rain: streaks in a box around the lorry, stretched by the lorry's own speed.
 import * as THREE from 'three';
 
-const COUNT = 1300;
+const COUNT = 1820;   // (a downpour; steady rain draws about 1300 of them)
 const BOX = { x: 22, yTop: 14, zAhead: 45, zBehind: 15 };
 const FALL = 11;
 
 export class Rain {
-  constructor(scene) {
+  // `amount`: 1 is steady rain, more is a downpour, 0 is a dry night.
+  constructor(scene, amount = 1) {
     this.pos = new Float32Array(COUNT * 6);
     this.drops = new Float32Array(COUNT * 3); // world-relative offsets from the lorry
     for (let i = 0; i < COUNT; i++) this.respawn(i, true);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    this.mesh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x8496a4, transparent: true, opacity: 0.22 }));
+    this.mesh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x8496a4, transparent: true, opacity: 0.22 * Math.min(1.5, 0.5 + amount * 0.5) }));
     this.mesh.frustumCulled = false;
     this.mesh.layers.enableAll();
+    this.mesh.geometry.setDrawRange(0, Math.round(COUNT * Math.min(1, amount / 1.4)) * 2);
+    this.mesh.visible = amount > 0;
     scene.add(this.mesh);
   }
 

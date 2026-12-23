@@ -5,6 +5,9 @@
 // Ray, out loud: a tired man talking to Marge, to himself, to whatever is out there. Each line is
 // said at most once a night. Replies sit in the beats below; reactions are fired by what happens
 // (g.ray(key) in main.js and the places).
+import { NIGHT } from './night.js';
+import { RAY2, BEATS2 } from './story2.js';
+
 export const RAY = {
   intro: "Evenin', Marge. Yeah, I'll take it slow.",
   clock: "...Two forty-seven?",
@@ -24,9 +27,10 @@ export const RAY = {
   board: "...I only loaded three.",
   manifest: "...I never went there. I never went there.",
   crash: "Yeah. ...Yeah, I'm here.",
+  ...RAY2,
 };
 
-export const BEATS = [
+const NIGHT1 = [
   // ---- The depot to Lim's (KM 108 to 110.2: about a minute and a half) ----
   {
     id: 'intro', when: (g) => g.time > 3,
@@ -125,6 +129,9 @@ export const BEATS = [
     hint: 'Halloway Freight, north yard · on the left',
   },
 ];
+
+// Tonight's beats.
+export const BEATS = NIGHT === 1 ? NIGHT1 : BEATS2[NIGHT];
 
 export const CRASH_LINES = [
   "You okay, hon? Sounded like you drifted off on me there.",

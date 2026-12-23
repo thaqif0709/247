@@ -22,6 +22,8 @@ export class OnFoot {
     this.carrying = false;
     this.onStep = null;       // called with the step count at each footfall
     this.drag = 1;            // below 1 when something slows him (long grass)
+    this.floor = 0;           // which storey he is on (a collider with a `floor` only stops him there)
+    this.floorY = 0;          // and how high its floor is
 
     this.rig = new THREE.Object3D();
     this.rig.rotation.order = 'YXZ';
@@ -127,7 +129,7 @@ export class OnFoot {
   enter(x, z, yaw) {
     this.pos.set(x, 0, z);
     this.yaw = yaw; this.pitch = 0; this.speed = 0;
-    this.drag = 1;
+    this.drag = 1; this.floor = 0; this.floorY = 0;
     this.active = true;
     this.rig.visible = true;
     this.place();
@@ -178,6 +180,7 @@ export class OnFoot {
     // Collisions: pushed out of each solid along its nearest face, kept inside the bounds.
     const p = new THREE.Vector3();
     for (const s of solids) {
+      if (s.off || (s.floor !== undefined && s.floor !== this.floor)) continue;
       p.copy(this.pos).applyMatrix4(s.inv);
       const x0 = s.x0 - RADIUS, x1 = s.x1 + RADIUS, z0 = s.z0 - RADIUS, z1 = s.z1 + RADIUS;
       if (p.x <= x0 || p.x >= x1 || p.z <= z0 || p.z >= z1) continue;
@@ -212,7 +215,7 @@ export class OnFoot {
     const bob = -Math.abs(Math.sin(this.phase * Math.PI)) * 0.045 * a;
     const sway = Math.sin(this.phase * Math.PI) * 0.018 * a;
     const j = this.shake > 0.01 ? this.shake : 0, r = () => (Math.random() - 0.5) * j;
-    this.rig.position.set(this.pos.x + r() * 0.06, EYE_HEIGHT + bob + r() * 0.05 - j * 0.04, this.pos.z + r() * 0.06);
+    this.rig.position.set(this.pos.x + r() * 0.06, this.floorY + EYE_HEIGHT + bob + r() * 0.05 - j * 0.04, this.pos.z + r() * 0.06);
     this.rig.rotation.set(this.pitch + r() * 0.05 + j * 0.06, this.yaw + r() * 0.05, sway * 0.4 + r() * 0.04);
     // The hands lag the bob a little, and the torch dips when he looks steeply up or down.
     this.right.position.set(0.25 - sway, -0.24 - bob * 0.6, -0.46);

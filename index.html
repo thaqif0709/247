@@ -28,6 +28,8 @@
     #who { color: var(--accent); }
     #who[data-who="RADIO"] { color: var(--paper); opacity: 0.7; }
     #who[data-who="RAY"] { color: #9fd3c7; }
+    #who[data-who="KETTLE"] { color: #c9b27a; }
+    #who[data-who="JUNE"] { color: #e6e6ee; }
     #line { color: var(--paper); }
     #hint {
       position: fixed; top: 4vh; left: 50%; transform: translateX(-50%); padding: 10px 14px;
@@ -93,7 +95,16 @@
     #gpu-warn[hidden] { display: none; }
     #endcard { background: #000; cursor: default; }
     #endcard .again { font: inherit; font-size: clamp(10px, 1.1vw, 14px); color: var(--ink); background: var(--paper); border: 0; padding: 14px 20px; cursor: pointer; box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--mid); }
-    #endcard .note { font-size: clamp(8px, 0.8vw, 11px); opacity: 0.55; }
+    #endcard .again.quiet { background: transparent; color: var(--paper); box-shadow: 0 0 0 2px var(--mid); font-size: clamp(8px, 0.85vw, 11px); padding: 10px 14px; }
+    #endcard .again[hidden] { display: none; }
+    #endcard .note { max-width: 46ch; text-align: center; line-height: 1.7;
+    }
+    #nights { display: flex; gap: 10px; align-items: center; font-size: clamp(8px, 0.85vw, 11px); cursor: default; }
+    #nights button { font: inherit; width: 2.6em; padding: 8px 0; color: var(--paper); background: transparent; border: 0; box-shadow: 0 0 0 2px var(--mid); cursor: pointer; }
+    #nights button.on { color: var(--ink); background: var(--accent); box-shadow: 0 0 0 2px var(--ink); }
+    #nights button.far { opacity: 0.45; }
+    #nights button:hover { box-shadow: 0 0 0 2px var(--accent); }
+    #endcard .note-x { font-size: clamp(8px, 0.8vw, 11px); opacity: 0.55; }
     /* Handheld scanner readout, shown when a parcel is delivered. */
     #scanner {
       position: fixed; right: 5vw; bottom: 18vh; min-width: 260px; padding: 0 0 12px; background: var(--ink); color: var(--paper);
@@ -208,20 +219,22 @@
 
   <div id="manifest" hidden>
     <header>HALLOWAY FREIGHT · NIGHT MANIFEST</header>
-    <div class="meta">Route 9 · Night 1 · Driver: R. Cole</div>
+    <div class="meta" id="manifest-meta">Route 9 · Night 1 · Driver: R. Cole</div>
     <ol id="manifest-list"></ol>
   </div>
 
   <div id="endcard" class="screen" hidden>
     <div class="title">2:47</div>
-    <div class="sub">Night 1: The Route &middot; End</div>
-    <button class="again" id="again">Drive Night 1 again</button>
-    <div class="note">Night 2 comes in a later build.</div>
+    <div class="sub" id="end-sub">Night 1: The Route &middot; End</div>
+    <button class="again" id="next">Continue</button>
+    <button class="again quiet" id="again">Drive this night again</button>
+    <div class="note" id="end-note"></div>
   </div>
 
   <div id="start" class="screen">
     <div class="title">2:47</div>
-    <div class="sub">Night 1: The Route &middot; driving &amp; the night's delivery</div>
+    <div class="sub" id="start-sub">Night 1: The Route</div>
+    <div id="nights"><span>Night</span></div>
     <div id="gpu-warn" hidden>
       <b>Your browser is drawing the game without your graphics card.</b>
       It will stutter. Turn on hardware acceleration, then restart the browser:

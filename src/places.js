@@ -15,6 +15,12 @@ import { seeded, texture, ribbon, borrowLight, initLightPool, collectLights, ret
 import { buildAshbyHouse } from './house.js';
 import { buildCalderStation } from './station.js';
 import { buildDepot } from './depot.js';
+import { buildMotel } from './motel.js';
+import { buildChapel } from './chapel.js';
+import { buildLaundry } from './laundry.js';
+import { buildTruckStop } from './truckstop.js';
+import { buildFlats } from './flats.js';
+import { NIGHT } from './night.js';
 
 const BUILD_AHEAD = 420;    // metres before a place at which it is built
 const KEEP_BEHIND = 260;    // metres past it at which it is thrown away
@@ -535,7 +541,7 @@ function buildLimsStore(place) {
 // parcel goes in a few words (`dropLabel`, for the task list), and its builder. `plot`, if
 // given, is the ground kept clear of the roadside planting, as [metres before, metres after,
 // d0]; otherwise it is the pull-in's length by `depth`.
-export const PLACES = [
+const ALL_PLACES = [
   {
     id: 'lims-store', night: 1, drop: 1, name: "Lim's Sundry Store", km: 110.2,
     half: 26,            // half the length of the forecourt along the road
@@ -563,8 +569,52 @@ export const PLACES = [
     half: 30, depth: 44,
     build: buildDepot,
   },
+
+  // ---- Night 2: Wrong Addresses ----
+  {
+    // A motel with six rooms. The parcel is for room seven.
+    id: 'route9-motel', night: 2, drop: 1, name: 'Route 9 Motel', km: 110.3,
+    half: 30, depth: 34, dropLabel: 'room 7', build: buildMotel,
+  },
+  {
+    // The same house as last night, a year emptier: candles and dead flowers on the porch.
+    id: 'ashby-memorial', night: 2, drop: 2, name: 'Ashby House', km: 111.7, variant: 'memorial',
+    half: 26, depth: 14, vergeDepth: 12.6, plot: [24, 16, -50],
+    dropLabel: 'the porch', build: buildAshbyHouse,
+  },
+  {
+    // A block of flats. The lift goes up; the unit is at the far end of the fourth floor.
+    id: 'marlow-court', night: 2, drop: 3, name: 'Marlow Court', km: 113.3,
+    half: 28, depth: 40, dropLabel: 'unit 407', build: buildFlats,
+  },
+  { id: 'north-yard-2', night: 2, drop: 4, end: true, name: 'Halloway Freight, north yard', km: 114.6, half: 30, depth: 44, build: buildDepot },
+  // ---- Night 3: The Hitchhiker ----
+  {
+    id: 'st-annes', night: 3, drop: 1, name: "St. Anne's Chapel", km: 110.6,
+    half: 28, depth: 40, dropLabel: 'the vestry door', build: buildChapel,
+  },
+  {
+    id: 'sunrise-laundry', night: 3, drop: 2, name: 'Sunrise Coin Laundry', km: 112.3,
+    half: 26, depth: 32, dropLabel: 'the counter', build: buildLaundry,
+  },
+  { id: 'north-yard-3', night: 3, drop: 3, end: true, name: 'Halloway Freight, north yard', km: 115.2, half: 30, depth: 44, build: buildDepot },
+  // ---- Night 4: The Loop ----
+  {
+    // The road says kilometre 113 for the third time, and this is there.
+    id: 'truck-stop', night: 4, drop: 1, name: 'Route 9 Truck Stop', km: 114.8, shownKm: 113,
+    half: 32, depth: 44, dropLabel: 'the office hatch', build: buildTruckStop,
+  },
+  // ---- Night 5: The Last Delivery ----
+  {
+    // The house. The lorry is not pulled in for him here: stopping is the player's to do.
+    id: 'harrow-lane', night: 5, drop: 1, name: '41 Harrow Lane', km: 111.9, variant: 'harrow', noAuto: true,
+    half: 26, depth: 14, vergeDepth: 12.6, plot: [24, 16, -50],
+    dropLabel: 'the porch', build: buildAshbyHouse,
+  },
 ];
-export const DROPS_PER_NIGHT = 3;   // each night has three deliveries, in order
+// Only tonight's places exist.
+export const PLACES = ALL_PLACES.filter((p) => p.night === NIGHT);
+export const DROPS_PER_NIGHT = PLACES.filter((p) => !p.end).length;   // tonight's deliveries, in order
 
 for (const def of PLACES) {
   def.s = (def.km - START_KM) * KM;
@@ -613,6 +663,17 @@ export class Places {
 
   build(def) {
     const place = { def, group: new THREE.Group(), local: new THREE.Group() };
+    // Shared state: anything about the place that both players of a two-player game must agree
+    // on (a door that is open, a lift's floor, a puzzle solved). place.set(key, value) changes
+    // it here and, through onSet, for the other player; onShared(key, value, remote) is the
+    // place's own hook for reacting to a change.
+    place.sv = {};
+    place.set = (k, v, remote = false) => {
+      if (place.sv[k] === v) return;
+      place.sv[k] = v;
+      place.onShared?.(k, v, remote);
+      if (!remote) this.onSet?.(place, k, v);
+    };
     const o = roadPoint(def.s, 0);
     place.local.position.set(o.x, 0, o.z);
     place.local.rotation.y = roadYaw(def.s);

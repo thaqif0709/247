@@ -110,6 +110,9 @@ function makeAsphaltTexture() {
   return t;
 }
 
+// What a night can change about the road's furniture: kmLabel(km) gives the number painted on a
+// kilometre post (null for no post); extraPosts are more posts, [{ s, label }].
+export const roadOpts = { kmLabel: null, extraPosts: [] };
 const signCache = new Map();
 // Malaysian-style kilometre post: white plate, black numbers.
 function kmSignTexture(km) {
@@ -293,22 +296,26 @@ export class Road {
     });
     group.add(posts, refl);
 
-    // Kilometre markers.
-    for (let m = Math.ceil(START_KM + s0 / KM); (m - START_KM) * KM < s1; m++) {
-      const s = (m - START_KM) * KM;
-      if (inClearZone(s, -6.0)) continue;
+    // Kilometre markers: one at each whole kilometre, plus any the night has added (roadOpts).
+    const post = (s, label) => {
+      if (inClearZone(s, -6.0)) return;
       roadPoint(s, -6.0, p);
       const sign = new THREE.Group();
       sign.position.set(p.x, 0, p.z);
       sign.rotation.y = roadYaw(s);
       sign.add(new THREE.Mesh(this.geo.signPost, this.mat.post));
-      const plateMat = new THREE.MeshStandardMaterial({ map: kmSignTexture(m), emissiveMap: kmSignTexture(m), emissive: 0x333333, roughness: 0.4 });
+      const plateMat = new THREE.MeshStandardMaterial({ map: kmSignTexture(label), emissiveMap: kmSignTexture(label), emissive: 0x333333, roughness: 0.4 });
       const plate = new THREE.Mesh(this.geo.signPlate, plateMat);
       plate.position.y = 1.7;
       sign.add(plate);
       group.userData.materials = (group.userData.materials || []).concat(plateMat);
       group.add(sign);
+    };
+    for (let m = Math.ceil(START_KM + s0 / KM); (m - START_KM) * KM < s1; m++) {
+      const label = roadOpts.kmLabel ? roadOpts.kmLabel(m) : m;
+      if (label != null) post((m - START_KM) * KM, label);
     }
+    for (const e of roadOpts.extraPosts) if (e.s >= s0 && e.s < s1) post(e.s, e.label);
 
     // Streetlights on the left verge, arms reaching over the lane.
     group.userData.lamps = [];
