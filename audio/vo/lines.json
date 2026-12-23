@@ -283,5 +283,430 @@
   "id": "ray_57",
   "who": "RAY",
   "dur": 1.7
+ },
+ "Evenin', hon. Back on Nine. Three drops again, and I'll be honest with you, tonight's sheet is a mess. Half these addresses don't look right to me.": {
+  "id": "marge_58",
+  "who": "MARGE",
+  "dur": 8.98
+ },
+ "And somebody's put a fourth box on you again. Label's all scratched out. You leave that one be, y'hear?": {
+  "id": "marge_59",
+  "who": "MARGE",
+  "dur": 6.12
+ },
+ "Ray? ...Ray Cole? That you on the channel?": {
+  "id": "kettle_60",
+  "who": "KETTLE",
+  "dur": 3.96
+ },
+ "You still runnin' Nine? Nobody's run Nine since the bridge.": {
+  "id": "kettle_61",
+  "who": "KETTLE",
+  "dur": 4.01
+ },
+ "Who're you talkin' to, hon? There's nobody on this channel but you and me.": {
+  "id": "marge_62",
+  "who": "MARGE",
+  "dur": 4.18
+ },
+ "First one's the Route 9 Motel, on your left. Room seven. Just leave it at the door, hon.": {
+  "id": "marge_63",
+  "who": "MARGE",
+  "dur": 5.45
+ },
+ "Ashby house again, hon. I know, I know. It's on the sheet, so it's on the lorry. Porch, same as last night.": {
+  "id": "marge_64",
+  "who": "MARGE",
+  "dur": 6.65
+ },
+ "...you came back.": {
+  "id": "voice_65",
+  "who": "???",
+  "dur": 1.56
+ },
+ "...you always come back.": {
+  "id": "voice_66",
+  "who": "???",
+  "dur": 2.16
+ },
+ "Last one. Marlow Court, the old flats. Unit four-oh-seven, fourth floor. Lift still works, they tell me.": {
+  "id": "marge_67",
+  "who": "MARGE",
+  "dur": 7.85
+ },
+ "Come on home, hon. North yard. You know the way.": {
+  "id": "marge_68",
+  "who": "MARGE",
+  "dur": 3.26
+ },
+ "Ray... that name you said. Kettle. I looked him up. Walt Kettle drove Nine for us. Hon, he passed two winters back.": {
+  "id": "marge_69",
+  "who": "MARGE",
+  "dur": 8.3
+ },
+ "Evenin', hon. It's comin' down in sheets out there. Just two drops tonight, then home. And Ray? You don't stop for nobody on that road. Not tonight.": {
+  "id": "marge_70",
+  "who": "MARGE",
+  "dur": 9.12
+ },
+ "First one's St. Anne's chapel, on your left. Parcel's for the vestry door, round the side.": {
+  "id": "marge_71",
+  "who": "MARGE",
+  "dur": 5.26
+ },
+ "Laundrette's next, hon. Sunrise Coin Laundry. Open all night, God knows who for. Leave it on the counter.": {
+  "id": "marge_72",
+  "who": "MARGE",
+  "dur": 7.2
+ },
+ "Evenin', hon. Just the one tonight. The truck stop at kilometre one-thirteen. Easy night.": {
+  "id": "marge_73",
+  "who": "MARGE",
+  "dur": 5.4
+ },
+ "Fog's come down thick on Nine. You watch for the markers, hon. Count 'em off.": {
+  "id": "marge_74",
+  "who": "MARGE",
+  "dur": 4.61
+ },
+ "Hon, you passed that marker already.": {
+  "id": "marge_75",
+  "who": "MARGE",
+  "dur": 2.23
+ },
+ "Keep drivin', Ray. You always do.": {
+  "id": "marge_76",
+  "who": "MARGE",
+  "dur": 2.59
+ },
+ "There it is, hon. Truck stop, on your left. Parcel goes to the office hatch.": {
+  "id": "marge_77",
+  "who": "MARGE",
+  "dur": 4.44
+ },
+ "Got your scan, hon. ...Room seven? Ray, that motel's only got six rooms.": {
+  "id": "marge_78",
+  "who": "MARGE",
+  "dur": 5.66
+ },
+ "Never mind. Ashby house is next, 'bout a kilometre and a half on.": {
+  "id": "marge_79",
+  "who": "MARGE",
+  "dur": 4.3
+ },
+ "Got your sc... hon, that one's already signed for. J. Harrow. Two forty-seven.": {
+  "id": "marge_80",
+  "who": "MARGE",
+  "dur": 5.4
+ },
+ "It ain't even half past one.": {
+  "id": "marge_81",
+  "who": "MARGE",
+  "dur": 2.23
+ },
+ "Got your scan, hon. ...Four-oh-seven. Says here that buildin's been empty since the spring. Who'd you hand it to?": {
+  "id": "marge_82",
+  "who": "MARGE",
+  "dur": 6.34
+ },
+ "Got your scan, hon. One down, one to go.": {
+  "id": "marge_83",
+  "who": "MARGE",
+  "dur": 2.76
+ },
+ "Got your scan. That's both, hon. Come on in out of it.": {
+  "id": "marge_84",
+  "who": "MARGE",
+  "dur": 2.98
+ },
+ "Just going home. ...Harrow Lane.": {
+  "id": "voice_90",
+  "who": "???",
+  "dur": 2.4
+ },
+ "Not there. Not tonight. Keep going, Ray.": {
+  "id": "june_98",
+  "who": "JUNE",
+  "dur": 3.43
+ },
+ "I'm still here.": {
+  "id": "june_99",
+  "who": "JUNE",
+  "dur": 1.75
+ },
+ "Thanks for stopping.": {
+  "id": "june_100",
+  "who": "JUNE",
+  "dur": 1.2
+ },
+ "Just read me what you've got, Marge.": {
+  "id": "ray_102",
+  "who": "RAY",
+  "dur": 1.73
+ },
+ "...Yeah. I see it.": {
+  "id": "ray_103",
+  "who": "RAY",
+  "dur": 1.63
+ },
+ "Kettle? ...Kettle, say again.": {
+  "id": "ray_104",
+  "who": "RAY",
+  "dur": 1.87
+ },
+ "...It's rain. It's just rain.": {
+  "id": "ray_105",
+  "who": "RAY",
+  "dur": 2.4
+ },
+ "Four, five, six... There's no seven.": {
+  "id": "ray_106",
+  "who": "RAY",
+  "dur": 1.85
+ },
+ "...That one wasn't open.": {
+  "id": "ray_107",
+  "who": "RAY",
+  "dur": 1.15
+ },
+ "Who's doing that? ...Hey!": {
+  "id": "ray_108",
+  "who": "RAY",
+  "dur": 1.68
+ },
+ "Candles. ...Somebody's been here.": {
+  "id": "ray_109",
+  "who": "RAY",
+  "dur": 2.14
+ },
+ "It's not even two yet.": {
+  "id": "ray_110",
+  "who": "RAY",
+  "dur": 1.32
+ },
+ "Get back! ...Get back!": {
+  "id": "ray_111",
+  "who": "RAY",
+  "dur": 2.18
+ },
+ "I know what time it is.": {
+  "id": "ray_112",
+  "who": "RAY",
+  "dur": 1.51
+ },
+ "They tell you.": {
+  "id": "ray_113",
+  "who": "RAY",
+  "dur": 0.96
+ },
+ "...This isn't four.": {
+  "id": "ray_114",
+  "who": "RAY",
+  "dur": 0.94
+ },
+ "Come on. Come on, close!": {
+  "id": "ray_115",
+  "who": "RAY",
+  "dur": 2.78
+ },
+ "...That was shut. That door was shut.": {
+  "id": "ray_116",
+  "who": "RAY",
+  "dur": 2.47
+ },
+ "Don't turn around. ...Don't turn around.": {
+  "id": "ray_117",
+  "who": "RAY",
+  "dur": 2.28
+ },
+ "Nobody. I left it at the door.": {
+  "id": "ray_118",
+  "who": "RAY",
+  "dur": 1.94
+ },
+ "...I just talked to him.": {
+  "id": "ray_119",
+  "who": "RAY",
+  "dur": 1.25
+ },
+ "That's not my writing.": {
+  "id": "ray_120",
+  "who": "RAY",
+  "dur": 1.08
+ },
+ "Wasn't planning to.": {
+  "id": "ray_121",
+  "who": "RAY",
+  "dur": 1.3
+ },
+ "Girl on the verge. Thumbing a ride, in this.": {
+  "id": "ray_122",
+  "who": "RAY",
+  "dur": 2.52
+ },
+ "That's her. ...That's the same girl. How'd she get ahead of me?": {
+  "id": "ray_123",
+  "who": "RAY",
+  "dur": 3.14
+ },
+ "Oh, God. She's hurt. She's hurt bad.": {
+  "id": "ray_124",
+  "who": "RAY",
+  "dur": 3.31
+ },
+ "No, no, no...!": {
+  "id": "ray_125",
+  "who": "RAY",
+  "dur": 1.8
+ },
+ "...There's nobody. There's nobody there.": {
+  "id": "ray_126",
+  "who": "RAY",
+  "dur": 2.14
+ },
+ "...Okay. Okay, get in. You're soaked through.": {
+  "id": "ray_127",
+  "who": "RAY",
+  "dur": 3.38
+ },
+ "...Miss? ...Miss?": {
+  "id": "ray_128",
+  "who": "RAY",
+  "dur": 1.44
+ },
+ "...No. Not anymore.": {
+  "id": "ray_129",
+  "who": "RAY",
+  "dur": 1.54
+ },
+ "...Nobody's ringing that.": {
+  "id": "ray_130",
+  "who": "RAY",
+  "dur": 1.01
+ },
+ "She moved. ...She moved.": {
+  "id": "ray_131",
+  "who": "RAY",
+  "dur": 1.9
+ },
+ "...I didn't touch that.": {
+  "id": "ray_132",
+  "who": "RAY",
+  "dur": 1.1
+ },
+ "Hey! ...Who's there?": {
+  "id": "ray_133",
+  "who": "RAY",
+  "dur": 1.34
+ },
+ "Jesus Christ!": {
+  "id": "ray_134",
+  "who": "RAY",
+  "dur": 1.03
+ },
+ "...Nothing, Marge. You weren't saying anything.": {
+  "id": "ray_135",
+  "who": "RAY",
+  "dur": 2.26
+ },
+ "...I should have stopped.": {
+  "id": "ray_136",
+  "who": "RAY",
+  "dur": 1.25
+ },
+ "One-thirteen. Got it.": {
+  "id": "ray_137",
+  "who": "RAY",
+  "dur": 1.42
+ },
+ "One-thirteen. ...Should be right here.": {
+  "id": "ray_138",
+  "who": "RAY",
+  "dur": 2.16
+ },
+ "I know I passed it.": {
+  "id": "ray_139",
+  "who": "RAY",
+  "dur": 1.82
+ },
+ "That's the same tree. That's the same damn tree.": {
+  "id": "ray_140",
+  "who": "RAY",
+  "dur": 2.64
+ },
+ "That's my rig. ...That's my plate.": {
+  "id": "ray_141",
+  "who": "RAY",
+  "dur": 1.75
+ },
+ "Who's in there?! ...Who's in there?": {
+  "id": "ray_142",
+  "who": "RAY",
+  "dur": 1.75
+ },
+ "...'If the driver had stopped.'": {
+  "id": "ray_143",
+  "who": "RAY",
+  "dur": 2.33
+ },
+ "They're all the same. Every one of them.": {
+  "id": "ray_144",
+  "who": "RAY",
+  "dur": 2.14
+ },
+ "Two forty-three. Two forty-seven. ...Where's the rest?": {
+  "id": "ray_145",
+  "who": "RAY",
+  "dur": 2.76
+ },
+ "...I didn't stop. ...Oh, God. I didn't stop.": {
+  "id": "ray_146",
+  "who": "RAY",
+  "dur": 3.17
+ },
+ "...From me.": {
+  "id": "ray_147",
+  "who": "RAY",
+  "dur": 0.53
+ },
+ "No Marge tonight. ...No anybody.": {
+  "id": "ray_148",
+  "who": "RAY",
+  "dur": 2.62
+ },
+ "...You're still here.": {
+  "id": "ray_149",
+  "who": "RAY",
+  "dur": 0.84
+ },
+ "Harrow Lane.": {
+  "id": "ray_150",
+  "who": "RAY",
+  "dur": 0.79
+ },
+ "I wrote it all down. ...I never sent it.": {
+  "id": "ray_151",
+  "who": "RAY",
+  "dur": 2.11
+ },
+ "I'm sorry. ...I'm so sorry, June.": {
+  "id": "ray_152",
+  "who": "RAY",
+  "dur": 1.78
+ },
+ "I can't. ...I can't.": {
+  "id": "ray_153",
+  "who": "RAY",
+  "dur": 1.15
+ },
+ "No...": {
+  "id": "ray_154",
+  "who": "RAY",
+  "dur": 0.53
+ },
+ "...It's getting light.": {
+  "id": "ray_155",
+  "who": "RAY",
+  "dur": 0.91
  }
 }
