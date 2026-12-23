@@ -419,10 +419,70 @@
   "who": "MARGE",
   "dur": 2.98
  },
+ "That's you done, Ray. Go on home and sleep. Real sleep, y'hear?": {
+  "id": "marge_85",
+  "who": "MARGE",
+  "dur": 5.02
+ },
+ "That's you done, hon. ...You look like you've seen a ghost.": {
+  "id": "marge_86",
+  "who": "MARGE",
+  "dur": 3.29
+ },
+ "You see somethin', hon? Your speed dipped.": {
+  "id": "marge_87",
+  "who": "MARGE",
+  "dur": 3.07
+ },
+ "...You keep drivin', Ray.": {
+  "id": "marge_88",
+  "who": "MARGE",
+  "dur": 1.51
+ },
+ "Ray. Rule two. You don't pick up passengers.": {
+  "id": "marge_89",
+  "who": "MARGE",
+  "dur": 4.51
+ },
  "Just going home. ...Harrow Lane.": {
   "id": "voice_90",
   "who": "???",
   "dur": 2.4
+ },
+ "Ray? Your passenger light's on. You got somebody in that cab with you?": {
+  "id": "marge_91",
+  "who": "MARGE",
+  "dur": 4.1
+ },
+ "Why didn't you stop, Ray?": {
+  "id": "marge_92",
+  "who": "MARGE",
+  "dur": 2.04
+ },
+ "You stopped tonight, Ray. ...Why didn't you stop then?": {
+  "id": "marge_93",
+  "who": "MARGE",
+  "dur": 3.91
+ },
+ "Sorry, hon. Bad line. What was I sayin'?": {
+  "id": "marge_94",
+  "who": "MARGE",
+  "dur": 3.24
+ },
+ "Get some rest, hon. One more run.": {
+  "id": "marge_95",
+  "who": "MARGE",
+  "dur": 2.57
+ },
+ "I waited for you, Ray. You were so close. ...You can stop now.": {
+  "id": "marge_96",
+  "who": "MARGE",
+  "dur": 5.16
+ },
+ "...Ray. Please.": {
+  "id": "marge_97",
+  "who": "MARGE",
+  "dur": 1.87
  },
  "Not there. Not tonight. Keep going, Ray.": {
   "id": "june_98",
@@ -438,6 +498,11 @@
   "id": "june_100",
   "who": "JUNE",
   "dur": 1.2
+ },
+ "Evenin', hon. Welcome back.": {
+  "id": "marge_101",
+  "who": "MARGE",
+  "dur": 2.09
  },
  "Just read me what you've got, Marge.": {
   "id": "ray_102",
