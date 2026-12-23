@@ -1311,4 +1311,4 @@ function toDrop(n = 1, before = 260) {
   for (const b of BEATS) if (!b.id.startsWith('drop') || +b.id[4] < n) g.done.add(b.id);   // skip the earlier chatter
   return def;
 }
-window.__game = { g, keys, start, lorry, pixel, applyPalette, scene, THREE, traffic, placeOnLane, interact, updateLook, places, foot, audio, toDrop, PLACES, footTargets, getOut, getIn, lateralOf, roadPoint, roadYaw };
+window.__game = { footCtx, ui, g, keys, start, lorry, pixel, applyPalette, scene, THREE, traffic, placeOnLane, interact, updateLook, places, foot, audio, toDrop, PLACES, footTargets, getOut, getIn, lateralOf, roadPoint, roadYaw };
