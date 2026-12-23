@@ -966,6 +966,9 @@ function stepSound(ground, vol, pitch, gravel) {
 const v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
 const footCtx = {
   g, foot, audio, subs, ui, dt: 0, d: null, lx: 0, lz: 0,
+  // Two-player games: is there a second player, which one is this (0 hosts, 1 joined), and
+  // where the other is standing in the place's frame ([{ lx, lz, floor }], empty when alone).
+  coop: false, me: 0, others: [],
   // How far away it is, and where it lies from left (-1) to right (1) of the way he faces.
   hear(local) {
     const w = this.d.place.toWorld(v3.copy(local)), dx = w.x - foot.pos.x, dz = w.z - foot.pos.z, dist = Math.hypot(dx, dz) || 1;

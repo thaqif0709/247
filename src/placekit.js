@@ -176,3 +176,46 @@ export function apparition({ w = 0.9, h = 1.3, hands = 'down', tint = 0xffffff }
   };
   return api;
 }
+
+// June standing, whole: a white dress to the ankles, long black hair over her face. About 1.8 m
+// tall at scale 1 (the builders usually scale her up a little: 1.15 to 1.3 reads well at 240p).
+// She faces -z (turn the group with rotation.y, or use face(x, z) to turn her towards a point
+// in her parent's frame). Pale without any light on her (`glow`), and not taken by the fog, so
+// she shows in the dark at a distance. Returns a THREE.Group, hidden; add it to your `local`.
+//   fig.show() / fig.hide() / fig.vanish() (a flicker, like a bad bulb) / fig.update(dt) each frame
+//   fig.shown, fig.flickering
+export function standingFigure({ glow = 0x8a8880, scale = 1.2 } = {}) {
+  const f = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, emissive: glow, fog: false });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8, emissive: new THREE.Color(glow).multiplyScalar(0.7), fog: false });
+  const hair = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1, fog: false });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); f.add(m); return m; };
+  add(new THREE.CylinderGeometry(0.17, 0.32, 1.25, 10), white, 0, 0.66, 0);
+  add(new THREE.CylinderGeometry(0.15, 0.17, 0.32, 10), white, 0, 1.42, 0);
+  for (const x of [-0.2, 0.2]) add(new THREE.CapsuleGeometry(0.045, 0.5, 3, 6), skin, x, 1.15, 0);
+  const head = new THREE.Group(); head.position.set(0, 1.58, 0); f.add(head);
+  const h = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); head.add(m); };
+  h(new THREE.SphereGeometry(0.11, 10, 8), skin, 0, 0.1, 0);
+  h(new THREE.BoxGeometry(0.26, 0.75, 0.1), hair, 0, -0.18, 0.07);
+  h(new THREE.BoxGeometry(0.25, 0.66, 0.05), hair, 0, -0.11, -0.12);
+  h(new THREE.SphereGeometry(0.12, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 0.12, 0);
+  f.scale.setScalar(scale);
+  // Kept in the scene and merely made invisible by scale, so showing her compiles no shader.
+  let shown = false, flick = 0, next = 0;
+  const apply = (on) => { f.visible = true; f.scale.setScalar(on ? scale : 0.0001); };
+  apply(false);
+  f.head = head;
+  f.face = (x, z) => { f.rotation.y = Math.atan2(-(x - f.position.x), -(z - f.position.z)); };
+  f.show = () => { shown = true; flick = 0; apply(true); };
+  f.hide = () => { shown = false; flick = 0; apply(false); };
+  f.vanish = () => { if (shown && flick <= 0) { flick = 0.7; next = 0; } };
+  f.update = (dt) => {
+    if (flick <= 0) return;
+    flick -= dt; next -= dt;
+    if (flick <= 0) { f.hide(); return; }
+    if (next <= 0) { next = 0.03 + Math.random() * 0.09; apply(f.scale.x < 0.01); }
+  };
+  Object.defineProperty(f, 'shown', { get: () => shown });
+  Object.defineProperty(f, 'flickering', { get: () => flick > 0 });
+  return f;
+}
