@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { ROAD_HALF } from './road.js';
 import { Batch } from './batch.js';
-import { seeded, texture, ribbon, smooth, kit, haloTexture, glowSprite, limbGeo, apparition } from './placekit.js';
+import { seeded, texture, ribbon, smooth, kit, haloTexture, glowSprite, limbGeo, apparition, borrowLight, standingFigure } from './placekit.js';
 
 const HF = -38;                    // local x of the front wall
 const PORCH = HF + 2.4;            // the porch's front edge
@@ -446,7 +446,7 @@ export function buildAshbyHouse(place) {
   const DOOR = V(HF + 0.3, 1.2, DOOR_Z + 0.5), UPSTAIRS = V(HF - 2, 3.4, 0);
   const ground = (x, z) => (x < PORCH && Math.abs(z) < PZ ? 'boards' : x < FENCE + 0.4 ? (Math.abs(z - pathZ(x)) < 0.8 ? 'path' : 'grass') : null);
 
-  return {
+  const base = {
     colliders,
     slot: dropAt,
     slotStand: V(HF + 1.8, 0, dropAt.z),
@@ -635,6 +635,156 @@ export function buildAshbyHouse(place) {
       st.follow += ((walking ? 1 : 0) - st.follow) * Math.min(1, dt * (walking ? 2.5 : 1.6));
       const behind = st.track[Math.max(0, st.track.length - 12)];
       if (behind) pushAt(1, behind[0], behind[1], 1.2, st.follow);
+    },
+  };
+
+  // ---- The same house on other nights ----
+  const variant = place.def.variant;
+  if (!variant) return base;
+  const sv = place.sv;
+  const june = standingFigure({ glow: 0x8a8880, scale: 1.2 });
+  local.add(june);
+  const gateZ0 = pathZ(FENCE);
+  const common = (c) => {
+    // The grass parts round him, and holds him back, as on any night.
+    c.foot.drag = ground(c.lx, c.lz) === 'grass' ? 0.7 : 1;
+    pushAt(0, c.lx, c.lz, 1.25, c.lx < FENCE && c.lx > PORCH ? 1 : 0);
+    june.update(c.dt);
+  };
+
+  if (variant === 'memorial') {
+    // Night 2. A year's worth of candles down the path, the gate chained, and a parcel that
+    // the scanner says was signed for already.
+    setPane(false); st.lightOut = true;
+    const flameTex = haloTexture([[0, 1], [0.35, 0.7], [1, 0]]);
+    const jar = new THREE.MeshStandardMaterial({ color: 0x8a2a20, roughness: 0.4, emissive: 0x2a0c08 });
+    const spots = [];
+    for (const [x, side] of [[-13.6, 1], [-16.5, -1], [-19.5, 1], [-22.5, -1], [-25.5, 1], [-28.5, -1], [-31.5, 1], [-34, -1]]) spots.push([x, pathZ(x) + side * 0.95]);
+    for (const dz of [-0.7, -0.35, 0.1, 0.5, 0.85]) spots.push([PORCH + 0.25 + Math.abs(dz) * 0.2, pathZ(PORCH) + dz, 0.16]);
+    const candles = spots.map(([x, z, y = 0]) => {
+      const j = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 6), jar); j.position.set(x, y + 0.07, z); local.add(j);
+      const f = glowSprite(flameTex, 0xffb050, 1, x, y + 0.2, z, 0.28, 0.4); local.add(f);
+      const g = glowSprite(flameTex, 0xff9030, 0.22, x, y + 0.25, z, 1.7, 1.7); local.add(g);
+      return { f, g, x, z, ph: x * 7.1 };
+    });
+    const porchLight = borrowLight(0xff9a40, 5, 7, 1.6); porchLight.position.set(PORCH + 0.4, 0.8, pathZ(PORCH)); local.add(porchLight);
+    // Flowers and a photograph on the porch step.
+    box(0.34, 0.44, 0.03, mat(0x2a2018), PORCH + 0.55, 0.38, pathZ(PORCH) + 0.2).rotation.set(0, Math.PI / 2, -0.2);
+    picture(0.26, 0.36, texture(16, 22, (g) => { g.fillStyle = '#9a958a'; g.fillRect(0, 0, 16, 22); g.fillStyle = '#d6d2c6'; g.fillRect(5, 4, 6, 6); g.fillStyle = '#e6e3da'; g.fillRect(3, 10, 10, 12); g.fillStyle = '#141416'; g.fillRect(4, 3, 8, 3); g.fillRect(3, 5, 2, 9); g.fillRect(11, 5, 2, 9); }), PORCH + 0.53, 0.39, pathZ(PORCH) + 0.2, Math.PI / 2, 0x3a3a36).rotation.z = 0.2;
+    for (let i = 0; i < 7; i++) box(0.09, 0.09, 0.09, mat(i % 2 ? 0xd8d2c4 : 0xa83a4a, { emissive: 0x181412 }), PORCH + 0.35 + (i % 3) * 0.1, 0.22, pathZ(PORCH) - 0.9 - i * 0.08);
+    // The gate: one more leaf, shut, with a chain and a padlock; and a card tied to the post.
+    const leaf = new THREE.Group(); leaf.position.set(FENCE - 0.02, 0, GATE[0]);
+    { const wood = mat(0x8a8778); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.95, 0.1), wood); m.position.set(0, 0.5, 0.1 + i * 0.19); leaf.add(m); } for (const y of [0.3, 0.75]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 1.7), wood); m.position.set(0.02, y, 0.85); leaf.add(m); } }
+    local.add(leaf);
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.1), mat(0xb39a4a, { metalness: 0.6, roughness: 0.4, emissive: 0x2a2208 })); lock.position.set(FENCE + 0.06, 0.78, GATE[1] - 0.12); local.add(lock);
+    picture(0.3, 0.2, texture(30, 20, (g) => { g.fillStyle = '#e6e0c8'; g.fillRect(0, 0, 30, 20); g.fillStyle = '#2a2a2e'; for (let i = 0; i < 4; i++) g.fillRect(4, 4 + i * 4, 22 - (i % 2) * 6, 1); }), FENCE + 0.1, 1.0, GATE[0] - 0.2, Math.PI / 2, 0x5a5a52);
+    const gateBar = { x0: FENCE - 0.14, x1: FENCE + 0.08, z0: GATE[0], z1: GATE[1] };
+    colliders.push(gateBar);
+    const LOCK = V(FENCE + 0.1, 0.9, gateZ0), CARD = V(FENCE + 0.1, 1.0, GATE[0] - 0.2);
+    let coop = false, gateK = 0, seenCandles = false;
+    let after = null;     // what happens once the parcel is down: { t, stage, n, next }
+    const lit = (on) => { for (const k of candles) { k.on = on; } };
+    lit(true);
+    return {
+      ...base, follow: false,
+      dropHint: 'Up the path to the porch, same as last night.',
+      scanText: (clock) => `<span style="color:#ff9a7a">ALREADY DELIVERED</span><br>41 Harrow Lane &middot; signed: J. Harrow &middot; 2:47`,
+      waypoint: () => (gateBar.off ? null : LOCK),
+      targets() {
+        const list = [{ local: CARD, reach: 1.7, label: 'Read the card on the gatepost', use: (c) => c.ui.read({ title: 'IN MEMORY', html: '<p style="text-align:center"><b>JUNE HARROW</b></p><p>Taken from us on this road, at 2:47 in the morning. One year ago tonight.</p><p>We keep the gate locked now. Those who loved her know the hour.</p><p style="opacity:.7">Whoever you were: you could have stopped.</p>' }) }];
+        if (!sv.open) list.push({ local: LOCK, reach: 1.6, label: 'The gate is padlocked: try the combination', use: (c) => c.ui.keypad({ title: 'PADLOCK · 3 FIGURES', length: 3, hint: 'Those who loved her know the hour.', onEnter: (code) => { if (code !== '247') { c.audio.burst({ freq: 200, dur: 0.2, vol: 0.4 }); return false; } place.set('open', 1); c.audio.lampClick(0.8); c.audio.doorCreak(0.5, 0, 1.2); c.g.clockGlitch(1.5); return true; } }) });
+        else if (coop) list.push({ local: LOCK, reach: 1.9, hold: true, label: 'the gate open (it swings shut by itself)', use: (c) => place.set('gate', c.me + 1), release: () => { if (sv.gate) place.set('gate', 0); } });
+        return list;
+      },
+      update(t, s) {
+        base.update(t, s);
+        for (const k of candles) {
+          const fl = k.on ? 0.8 + 0.2 * Math.sin(t * 11 + k.ph) * Math.sin(t * 3.7 + k.ph * 2) : 0;
+          k.f.material.opacity = fl; k.g.material.opacity = 0.22 * fl; k.f.scale.y = 0.4 * (0.85 + 0.3 * fl);
+        }
+        porchLight.intensity = candles[candles.length - 1].on ? 4.5 + Math.sin(t * 9) * 0.8 : 0;
+      },
+      onDeliver(c) { parcel.visible = true; after = { t: 0, stage: 0, n: 0, next: 0 }; },
+      tick(c) {
+        const { dt, lx, lz, audio, g } = c;
+        common(c);
+        coop = c.coop;
+        const openNow = !!sv.open && (!coop || !!sv.gate);
+        gateBar.off = openNow;
+        gateK += ((openNow ? 1 : 0) - gateK) * Math.min(1, dt * 3);
+        leaf.rotation.y = 1.25 * gateK; lock.scale.setScalar(sv.open ? 0.0001 : 1);
+        if (!seenCandles && lx < FENCE + 4) { seenCandles = true; g.ray('ashbyAgain', true); g.dread = Math.max(g.dread, 0.4); }
+        const a = after;
+        if (!a || a.stage === 9) return;
+        a.t += dt;
+        const pt = (dist) => { const x = Math.min(FENCE - 1.2, lx + dist); return V(x, 0, pathZ(x)); };
+        if (a.stage === 0 && a.t > 1.6) { a.stage = 1; g.ray('ashbySigned', true); }
+        // He turns to go, and every candle goes out at once.
+        if (a.stage === 1 && (lx > PORCH + 2.5 || a.t > 14)) {
+          a.stage = 2; a.t = 0; a.next = 1.5; lit(false);
+          audio.burst({ freq: 300, dur: 1.4, vol: 0.5, attack: 0.3, q: 0.6 }); audio.lampClick(0.3);
+          g.dread = 1;
+        }
+        // Then one flame, down the path between him and the road, and someone holding it.
+        // It goes out. It is lit again, closer.
+        if (a.stage === 2 && a.t > a.next) {
+          const dists = [13, 8.5, 5, 2.3];
+          if (lx > FENCE - 4.5 || a.n >= dists.length) { a.stage = 3; a.t = 0; }
+          else {
+            const last = a.n === dists.length - 1, p = pt(dists[a.n]);
+            // (the last one is wherever he is looking, so it cannot be missed)
+            if (last) { const f = c.foot.forward(new THREE.Vector3()).transformDirection(place.local.matrixWorld.clone().invert()); p.set(lx + f.x * 2.3, 0, lz + f.z * 2.3); }
+            june.position.copy(p); june.face(lx, lz); june.show();
+            const h = c.hear(p);
+            audio.tone({ freq: 196 + a.n * 26, to: 190 + a.n * 26, dur: 1.2, vol: 0.09 + a.n * 0.03, type: 'sawtooth', pan: h.pan, attack: 0.05 });
+            audio.lampClick(0.4);
+            if (last) { audio.sting(0); c.foot.shake = 1; audio.heartbeat(6, 0.4, 0.1); g.ray('ashbyClose', true); }
+            a.lit = last ? 0.9 : 1.0; a.next = a.t + a.lit + 0.9 - a.n * 0.12; a.off = a.t + a.lit; a.n++;
+          }
+        }
+        if (a.stage === 2 && a.off && a.t > a.off) { a.off = 0; if (a.n >= 4) { june.vanish(); audio.vanish(); } else june.hide(); }
+        // And then they are all burning again, as if they had never gone out.
+        if (a.stage === 3 && a.t > 1.4) { a.stage = 9; june.hide(); lit(true); audio.lampClick(0.3); }
+      },
+    };
+  }
+
+  // Night 5: 41 Harrow Lane, with its porch light on. Nothing here means him harm tonight.
+  setPane(true); st.lightOut = true; st.doorBase = 0; st.door = 0;
+  const lamp = borrowLight(0xffc27a, 11, 13, 1.5); lamp.position.set(HF + 1.4, 2.5, DOOR_Z + 0.5); local.add(lamp);
+  const lampGlow = glowSprite(halo, 0xffb060, 0.7, HF + 0.5, 2.5, DOOR_Z + 0.5, 5, 5); local.add(lampGlow);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe2b0, fog: false })); bulb.position.set(HF + 0.35, 2.5, DOOR_Z + 0.5); local.add(bulb);
+  // The number, on a board by the gate, where the headlights find it.
+  const numTex = texture(96, 40, (g) => { g.fillStyle = '#e8e4d4'; g.fillRect(0, 0, 96, 40); g.fillStyle = '#1a1a1e'; g.font = 'bold 22px monospace'; g.textAlign = 'center'; g.fillText('41', 48, 19); g.font = 'bold 11px monospace'; g.fillText('HARROW LANE', 48, 34); });
+  const board = picture(1.9, 0.8, numTex, FENCE + 1.6, 1.5, GATE[0] - 1.6, Math.PI / 2 + 0.5, 0x777770); board.material.fog = false; board.material.side = THREE.DoubleSide;
+  box(0.09, 1.5, 0.09, mat(0x6a675a), FENCE + 1.6, 0.75, GATE[0] - 1.6);
+  const PAGE = '<p><b>02:43</b>&nbsp; Hit something. KM 111.9. Stopped.</p><p><b>02:44</b>&nbsp; A girl. White dress. She is on the road behind me. She is moving.</p><p><b>02:45</b>&nbsp; I have my hand on the door.</p><p><b>02:47</b>&nbsp; Drove on.</p><p style="margin-top:1em">It is the page from his own logbook, torn out along the wire. Under the last line, in a different pen, a year newer:</p><p><i>Her name was June. She lived at number 41. I am sorry. I should have stopped.</i></p>';
+  let gone = null;
+  return {
+    ...base, follow: false,
+    dropHint: 'Up the path, to her door.',
+    targetLabel: 'Leave it at her door',
+    locked: () => (sv.read ? null : 'Open the package'),
+    onLocked: (c) => c.ui.read({ title: "DRIVER'S LOG · R. COLE", html: PAGE, onClose: () => place.set('read', 1) }),
+    scanText: () => 'Delivered: 41 Harrow Lane<br><span style="opacity:.75">from: R. Cole</span>',
+    update(t, s) { base.update(t, s); lamp.intensity = 11 + Math.sin(t * 13) * 0.4; },
+    onDeliver(c) {
+      parcel.visible = true; place.noMarker = true;
+      gone = { t: 0, stage: 0 };
+      c.g.harrowDelivered?.();
+    },
+    tick(c) {
+      const { dt, lx, lz, audio } = c;
+      common(c);
+      if (!gone) return;
+      gone.t += dt;
+      // The door comes open, slowly, and she is standing in it. She does not come out.
+      if (gone.stage === 0 && gone.t > 2.2) { gone.stage = 1; st.doorBase = 1.15; audio.doorCreak(0.6, c.hear(DOOR).pan, 2.2); }
+      if (gone.stage === 1 && gone.t > 4.2) { gone.stage = 2; gone.t = 0; june.position.set(HF + 0.35, 0.15, DOOR_Z + 0.5); june.face(lx, lz); june.show(); audio.tone({ freq: 220, to: 330, dur: 3, vol: 0.05, attack: 1.2 }); }
+      if (gone.stage === 2) {
+        june.face(lx, lz);
+        if (gone.t > 7 || Math.hypot(lx - june.position.x, lz - june.position.z) < 2.2) { gone.stage = 3; june.vanish(); setPane(false); }
+      }
     },
   };
 }
