@@ -627,7 +627,7 @@ export function buildTruckStop(place) {
 
   // ---- What happens here ----
   const st = {
-    coop: false,                    // (set every tick: two players, so the stalk has to be held)
+    coop: false,                    // (set every tick: two players, so the hatch asks three things)
     lightT: 0,                      // alone: seconds of light left from the last pull
     beam: 0,                        // 0..1 the headlights as the stalk has them
     blaze: 0,                       // 0..1 the headlights as the horn has them
@@ -647,11 +647,10 @@ export function buildTruckStop(place) {
   const pull = (c) => {
     if (place.sv.horn) { c.audio.click(); c.subs.hint('Nothing. Not even a click from the relay.', 4); return; }
     c.audio.click();
-    if (!st.coop) st.lightT = LIGHTS_FOR;
+    st.lightT = LIGHTS_FOR;
     place.set('lights', true);
-    if (!st.coop && !st.toldLights) { st.toldLights = true; c.subs.hint('The headlights are on. They will not stay on for long.', 5); }
+    if (!st.toldLights) { st.toldLights = true; c.subs.hint('The headlights are on. They will not stay on for long.', 5); }
   };
-  const letGo = () => { if (st.coop) place.set('lights', false); };
   const readLog = (c) => c.ui.read({
     title: "DRIVER'S LOG \u00b7 R. COLE",
     html: '<b>HALLOWAY FREIGHT \u00b7 NIGHT RUN \u00b7 WHF 2470</b>\n'
@@ -672,7 +671,7 @@ export function buildTruckStop(place) {
     onClose: () => { if (!st.readPaper) { st.readPaper = true; c.g.ray('paper', true); c.g.dread = Math.max(c.g.dread, 0.6); } },
   });
   const lookParcels = (c) => {
-    c.subs.hint('Every label is the same: 41 Harrow Lane.', 6);
+    c.subs.hint(st.coop && place.sv.wb ? `Every label is the same: 41 Harrow Lane. Consignment ${place.sv.wb}. The ink is wet.` : 'Every label is the same: 41 Harrow Lane.', 7);
     c.g.ray('boxes', true);
     c.g.dread = Math.max(c.g.dread, 0.5);
   };
@@ -692,6 +691,36 @@ export function buildTruckStop(place) {
     a.heartbeat(7, 0.5, 0.5);
   };
 
+  // Two players: the hatch asks three things, in an order of its own, and the answers are in three
+  // places round the dead lorry: its plate (which needs its headlights), the logbook on its seat,
+  // and the labels in the back, whose consignment number is written afresh every time the keypad
+  // is woken or gets a wrong answer (sv.wb). So one of them types, and the other goes and looks.
+  const QS = [
+    { hint: 'VEHICLE REGISTRATION NUMBER', ok: (code) => code === CODE },
+    { hint: 'DRIVER\u2019S LOG: TIME OF THE LAST ENTRY (four figures)', ok: (code) => code === '0247' },
+    { hint: 'CONSIGNMENT NUMBER, FROM THE LABEL ON YOUR LOAD', ok: (code) => code === place.sv.wb },
+  ];
+  const rollWb = () => { let n; do n = String(1000 + Math.floor(Math.random() * 9000)); while (n === place.sv.wb); place.set('wb', n); };
+  const askAll = (c) => {
+    const order = [0, 1, 2].sort(() => Math.random() - 0.5);
+    rollWb();
+    const ask = (i) => {
+      let right = false;
+      c.ui.keypad({
+        title: `OFFICE HATCH \u00b7 ${i + 1} OF 3`, length: 4,
+        hint: `${QS[order[i]].hint}<br><span style="opacity:0.6">Your partner can go and look.</span>`,
+        onEnter: (code) => {
+          if (QS[order[i]].ok(code)) { right = true; if (c.audio.ready) c.audio.beep(); return true; }
+          rollWb();
+          if (c.audio.ready) c.audio.tone({ freq: 140, to: 120, dur: 0.35, vol: 0.12, type: 'square' });
+          return false;
+        },
+        onClose: () => { if (!right) return; if (i === 2) place.set('open', true); else ask(i + 1); },
+      });
+    };
+    ask(0);
+  };
+
   const api = {
     colliders,
     slot: SLOT,
@@ -709,6 +738,7 @@ export function buildTruckStop(place) {
     // The hatch stays down until the keypad has the right number.
     locked: () => (place.sv.open ? null : 'The hatch is shut: use the keypad'),
     onLocked(c) {
+      if (st.coop) { askAll(c); return; }
       c.ui.keypad({
         title: 'OFFICE HATCH',
         length: 4,
@@ -729,8 +759,7 @@ export function buildTruckStop(place) {
         { local: PARCELS, reach: 2.3, label: 'Look at the parcels', use: lookParcels },
         { local: NEWS, reach: 1.6, label: 'Read the newspaper', use: readPaper },
       ];
-      if (st.coop && !place.sv.horn) list.push({ local: STALK, reach: 1.7, label: 'the light stalk', hold: true, use: pull, release: letGo });
-      else list.push({ local: STALK, reach: 1.7, label: 'Pull the light stalk', use: pull });
+      list.push({ local: STALK, reach: 1.7, label: 'Pull the light stalk', use: pull });
       return list;
     },
 
@@ -758,7 +787,7 @@ export function buildTruckStop(place) {
       ledMat.color.setHex(place.sv.open ? 0x30d060 : 0xd02a18);
 
       // The dead lorry's lights, as the stalk has them. Alone, a pull lasts so long and no longer.
-      if (st.lightT > 0) { st.lightT -= real; if (st.lightT <= 0 && !st.coop) place.set('lights', false); }
+      if (st.lightT > 0) { st.lightT -= real; if (st.lightT <= 0) place.set('lights', false); }
       const want = lightsOn() ? 1 : 0;
       st.beam += (want - st.beam) * Math.min(1, dt * (want ? 14 : 1.5));
       if (st.beam < 0.004) st.beam = 0;
@@ -826,7 +855,7 @@ export function buildTruckStop(place) {
         }
       }
       // With a few seconds left the lamps start to go: a warning, for someone still reading.
-      if (!st.coop && lit && st.lightT < 6 && st.lightT > 0 && !st.warned) { st.warned = true; if (audio.ready) { const h = c.hear(HORN); audio.tone({ freq: 700, to: 500, dur: 0.5, vol: 0.03 * near(h, 160), pan: h.pan * 0.8 }); } }
+      if (lit && st.lightT < 6 && st.lightT > 0 && !st.warned) { st.warned = true; if (audio.ready) { const h = c.hear(HORN); audio.tone({ freq: 700, to: 500, dur: 0.5, vol: 0.03 * near(h, 160), pan: h.pan * 0.8 }); } }
       if (!lit) st.warned = false;
 
       // The hatch going up.

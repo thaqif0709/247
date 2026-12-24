@@ -36,7 +36,7 @@ Every place has one small puzzle before it will take the parcel (a code to find,
 
 On the first screen one player presses **Host a game** and gets a four-letter room code; the other types it and presses **Join**. The host drives. The guest rides in the passenger seat (and can shake the driver awake when his eyes close); out of the lorry both walk about, each seeing the other and the other's torch. There is one parcel between them.
 
-With two players each place's puzzle needs both: one holds a switch, a handle or a gate, or reads something out, while the other works the lock somewhere the first cannot see.
+With two players each place's puzzle needs both, and needs them to talk: each sees something the other cannot. One watches the motel's door lamps blink an order while the other works the switches in the office; one counts candles at the far corner of the fence while the other turns the padlock; one rides a lift whose indicator lies while the other drives it blind from the lobby; one reads laundry tickets while the other finds those names on the breaker board outside; one types at the truck stop's hatch while the other goes and looks.
 
 The two browsers talk through a small relay (`server/`, a Node WebSocket server that only pairs two players by code and passes messages between them; it holds no game state). The public one sleeps when idle and can take up to a minute to wake for the first connection. To use your own: `cd server && npm install && npm start`, then add `?relay=ws://localhost:8787` to the game's address.
 

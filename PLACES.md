@@ -133,9 +133,11 @@ Each place has one small puzzle that gates the drop (`locked(d)` returns text un
 
 - Alone it must be solvable by one person, with what is in the place (a number to find and enter,
   something to switch on, something to hold that then stays on for a while).
-- With two (`c.coop`), it must need both: typically one player holds something (`hold` target)
-  or reads something out while the other acts somewhere the first cannot see. A held switch is a
-  shared variable set in `use` and cleared in `release`.
+- With two (`c.coop`), it must need both, and it must need them to talk: each player sees
+  something the other cannot (one reads, counts or watches; the other types or steers, somewhere
+  the first cannot see). Not one player standing still holding a switch. What they read should
+  change (set by the host, `!c.g.guest`, through a shared variable) so that one person cannot do
+  both halves in turn.
 
 ## Rules
 

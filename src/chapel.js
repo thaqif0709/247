@@ -592,6 +592,7 @@ export function buildChapel(place) {
           const dist = Math.hypot(lx - sp[0], lz - sp[1]);
           const inView = c.sees(at(sp[0], sp[1]), 0.55);
           place.set('see' + c.me, inView);
+          if (c.coop) { const rd = c.sees(BOARD, 0.8) && Math.hypot(lx - BOARD.x, lz - BOARD.z) < 14; if (!!sv['rd' + c.me] !== rd) place.set('rd' + c.me, rd); }
           if (c.sees(at(sp[0], sp[1]), 0.74) && c.foot.pitch > -0.7) {
             st.seenT += dt;
             if (st.seenT > 0.25) {
@@ -608,9 +609,10 @@ export function buildChapel(place) {
           } else if (c.me === 0 && j < SPOTS.length - 1 && sv.juneSeen === j) {
             // Never while anyone can see her. A little over a second of looking elsewhere, and she
             // is at the next place: nearer the path, nearer the door.
-            st.awayT = sv.see0 || (c.coop && sv.see1) ? 0 : st.awayT + dt;
+            // (With two players she only moves while one of them has their eyes on the hymn board.)
+            st.awayT = sv.see0 || (c.coop && sv.see1) ? 0 : c.coop && !sv.open && !(sv.rd0 || sv.rd1) ? st.awayT : st.awayT + dt;
             const nx = SPOTS[j + 1];
-            if (st.awayT > 1.2 && !c.sees(at(nx[0], nx[1]), 0.5) && Math.hypot(lx - nx[0], lz - nx[1]) > 5) place.set('june', j + 1);
+            if (st.awayT > 1.2 && !c.sees(at(nx[0], nx[1]), 0.5) && Math.hypot(lx - nx[0], lz - nx[1]) > 5) { place.set('june', j + 1); if (c.coop && !st.toldRd && !sv.open) { st.toldRd = true; c.subs.hint('Something moved among the stones while the board was being read.', 6); } }
           }
         } else if (j === HIDDEN && c.me === 0) {
           // Gone because he went at her: she is back, further off, once he has stopped looking for her.

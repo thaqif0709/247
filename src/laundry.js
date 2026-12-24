@@ -401,22 +401,31 @@ export function buildLaundry(place) {
     ghost: -1, ghostT: -1, ghostSaid: false,
     T: -1, backAt: -1, dim: 1,   // the big one: seconds since the scan, when the lights came back, and how far
     e: {}, figT: 0, seenT: 0, figDone: false,
-    rumbleT: 0, washT: 0, lockDoor: 0, lever: 0, hinted: false,
+    rumbleT: 0, washT: 0, lockDoor: 0, lever: 0, hinted: false, boardT: 0,
   };
   let last = -1, C = null;
   const inside = (x, z) => x < F && x > B && z > Z0 && z < Z1;
   const inUse = (i) => !!sv.use && sv.use.includes(String(i + 1));
   const powered = () => !st.coop || !!sv.power;
   const stutter = (u) => (u < 0.09 ? 1 : u < 0.2 ? 0 : u < 0.3 ? 0.8 : u < 0.44 ? 0 : u < 0.52 ? 1 : u < 0.58 ? 0.15 : 1);
+  const NAMES = ['OAKES', 'LYLE', 'BRANDT', 'PRUITT', 'ABEL', 'HARROW', 'COLE', 'MARSH'];
   const pickCode = () => {
     const n = [];
     while (n.length < 3) { const k = 1 + Math.floor(Math.random() * NW); if (!n.includes(k)) n.push(k); }
     place.set('use', n.sort((a, c) => a - c).join(''));
+    const order = [0, 1, 2, 3, 4, 5, 6, 7];
+    for (let i = 7; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    place.set('brk', order.join(''));
   };
   // The washer that starts up by itself: not one of the three, so the count on the wall stays true.
   const ghostPick = () => { for (const k of [4, 5, 3, 6, 2, 7, 1, 0]) if (!inUse(k)) return k; return 0; };
 
   place.onShared = (k, v) => {
+    if (k === 'miss' && v) {
+      // The wrong breakers: one of the empty machines turns over, hard, and the board spits.
+      st.boardT = 4; st.ghost = ghostPick(); st.ghostT = 0;
+      if (C) { C.audio.burst({ freq: 2400, type: 'highpass', dur: 0.3, vol: 0.5 / (1 + C.hear(LEVER).dist / 6) }); C.subs.hint('Wrong breakers. Something else has started turning.', 5); }
+    }
     if (k === 'dry' && v && st.dryT < 0) st.dryT = 0;
     if (k === 'scare' && v && st.T < 0) st.T = 0;
     if (k === 'power' && C && st.T < 0) C.audio.lampClick(0.5 / (1 + C.hear(WASH_MID).dist / 8));
@@ -454,7 +463,33 @@ export function buildLaundry(place) {
     },
     // With two, the washers only have power while somebody holds the breaker down, round the side.
     targets() {
-      return st.coop && !sv.open && st.T < 0 ? [{ local: LEVER, reach: 1.8, label: 'the washers\u2019 breaker', hold: true, use: () => place.set('power', 1), release: () => place.set('power', 0) }] : [];
+      if (!st.coop || sv.power || sv.open || st.T >= 0 || !sv.use || !sv.brk) return [];
+      // Two players: the washers are dark until their three breakers are thrown, and the board
+      // in the meter cupboard is labelled with customers' names, not machine numbers. The names
+      // are on the laundry tickets of the three loaded machines, inside.
+      const list = [];
+      for (let i = 0; i < NW; i++) if (inUse(i)) list.push({
+        local: V(washers[i].x, 0.95, WFRONT + 0.05), reach: 1.5, label: 'Read the laundry ticket',
+        use: (c) => c.ui.read({ title: 'SUNRISE COIN LAUNDRY \u00b7 TICKET', html: `<p style="text-align:center">LOAD LEFT IN MACHINE</p><p style="text-align:center;font-size:1.5em"><b>${NAMES[i]}</b></p><p style="font-size:0.75em;opacity:0.7">Collected: <i>never</i>. The paper is soft with damp.</p>` }),
+      });
+      list.push({
+        local: LEVER, reach: 1.8, label: 'Open the breaker board',
+        use: (c) => {
+          if (st.boardT > 0) { c.subs.hint('The board is still crackling. Wait.', 3); return; }
+          const rows = [...sv.brk].map((d, k) => `${k + 1} ${NAMES[+d]}`);
+          c.ui.keypad({
+            title: 'WASHER BREAKERS', length: 3,
+            hint: `<span style="font-size:0.85em;line-height:1.25;display:block;text-align:left;white-space:pre">${rows.slice(0, 4).join('   ')}\n${rows.slice(4).join('   ')}</span>Throw the three with a load in. The tickets are on the machines.`,
+            onEnter: (code) => {
+              const want = [...sv.brk].map((d, k) => (inUse(+d) ? k + 1 : 0)).filter(Boolean).join('');
+              if ([...code].sort().join('') === want) { place.set('power', 1); c.subs.hint('Three breakers home. The washers are turning.', 5); return true; }
+              place.set('miss', (sv.miss || 0) + 1);
+              return false;
+            },
+          });
+        },
+      });
+      return list;
     },
 
     update(t) {
@@ -463,6 +498,7 @@ export function buildLaundry(place) {
       // -- The clockwork of the two scares (what is heard is done in tick) --
       if (st.dryT >= 0) st.dryT += dt;
       if (st.ghostT >= 0) st.ghostT += dt;
+      st.boardT = Math.max(0, st.boardT - dt);
       if (st.T >= 0) {
         st.T += dt;
         if (st.backAt < 0 && st.T > 6.4) st.backAt = st.T;      // (nobody on foot to see it: they come back anyway)
@@ -560,7 +596,7 @@ export function buildLaundry(place) {
       }
 
       // With two: tell whoever is inside why the washers are dark.
-      if (c.coop && !st.hinted && isIn && !sv.power && !sv.open && T < 0 && lx < F - 1.5) { st.hinted = true; c.subs.hint('The washers have no power. There is a breaker in the meter cupboard, round the far side.', 7); }
+      if (c.coop && !st.hinted && isIn && !sv.power && !sv.open && T < 0 && lx < F - 1.5) { st.hinted = true; c.subs.hint('The washers have no power. Three of them have a load in, with a ticket. The breaker board is in the meter cupboard, round the far side, and it goes by name.', 9); }
 
       // ---- Small: he comes in with the parcel, and the dryer stops dead ----
       if (!sv.dry && T < 0 && d.stage === 'carrying' && isIn && lx < F - 1.3) place.set('dry', 1);

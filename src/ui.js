@@ -36,7 +36,7 @@ export class UI {
   }
   keypad({ title = 'KEYPAD', length = 4, hint = '', onEnter, onClose }) {
     this.mode = 'keypad'; this.onClose = onClose; this.onEnter = onEnter;
-    this.code = ''; this.length = length; this.hintText = hint; this.wrongT = 0;
+    this.code = ''; this.length = length; this.hintText = hint; this.wrongT = 0; this.wrong = false;
     this.show(title, true);
     this.foot.textContent = 'Type the digits · Enter · Backspace · Esc to step back';
     this.draw();

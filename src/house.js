@@ -681,6 +681,18 @@ export function buildAshbyHouse(place) {
     const gateBar = { x0: FENCE - 0.14, x1: FENCE + 0.08, z0: GATE[0], z1: GATE[1] };
     colliders.push(gateBar);
     const LOCK = V(FENCE + 0.1, 0.9, gateZ0), CARD = V(FENCE + 0.1, 1.0, GATE[0] - 0.2);
+    // Two players: a second shrine at the far corner of the fence, low in the grass, where it cannot
+    // be counted from the gate. How many of its six candles burn is the padlock's fourth figure,
+    // and it changes every few seconds (sv.cn, set by the host): one counts, one turns the lock.
+    const SHZ = gateZ0 < 4 ? FIELD.z1 - 1.6 : FIELD.z0 + 1.6, SHRINE = V(FENCE - 0.7, 0.3, SHZ);
+    const shrine = [0, 1, 2, 3, 4, 5].map((i) => {
+      const x = FENCE - 0.55 - (i % 2) * 0.3, z = SHZ + (i - 2.5) * 0.24;
+      const j = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 6), jar); j.position.set(x, 0.07, z); j.scale.setScalar(0.0001); local.add(j);
+      const f = glowSprite(flameTex, 0xffb050, 0, x, 0.2, z, 0.24, 0.36); local.add(f);
+      return { j, f, ph: i * 2.3 };
+    });
+    let cnT = 0, cnPrev = 0, cnAt = -9, now = 0;
+    const CN_EVERY = 9;
     let coop = false, gateK = 0, seenCandles = false;
     let after = null;     // what happens once the parcel is down: { t, stage, n, next }
     const lit = (on) => { for (const k of candles) { k.on = on; } };
@@ -690,10 +702,10 @@ export function buildAshbyHouse(place) {
       dropHint: 'Up the path to the porch, same as last night.',
       scanText: (clock) => `<span style="color:#ff9a7a">ALREADY DELIVERED</span><br>41 Harrow Lane &middot; signed: J. Harrow &middot; 2:47`,
       waypoint: () => (gateBar.off ? null : LOCK),
+      debug: { ...base.debug, SHRINE, LOCK, CARD },
       targets() {
-        const list = [{ local: CARD, reach: 2.6, label: 'Read the card on the gatepost', use: (c) => c.ui.read({ title: 'IN MEMORY', html: '<p style="text-align:center"><b>JUNE HARROW</b></p><p>Taken from us on this road, at 2:47 in the morning. One year ago tonight.</p><p>We keep the gate locked now. Those who loved her know the hour.</p><p style="opacity:.7">Whoever you were: you could have stopped.</p>' }) }];
-        if (!sv.open) list.push({ local: LOCK, reach: 1.6, label: 'The gate is padlocked: try the combination', use: (c) => c.ui.keypad({ title: 'PADLOCK · 3 FIGURES', length: 3, hint: 'Those who loved her know the hour.', onEnter: (code) => { if (code !== '247') { c.audio.burst({ freq: 200, dur: 0.2, vol: 0.4 }); return false; } place.set('open', 1); c.audio.lampClick(0.8); c.audio.doorCreak(0.5, 0, 1.2); c.g.clockGlitch(1.5); return true; } }) });
-        else if (coop) list.push({ local: LOCK, reach: 1.9, hold: true, label: 'the gate open (it swings shut by itself)', use: (c) => place.set('gate', c.me + 1), release: () => { if (sv.gate) place.set('gate', 0); } });
+        const list = [{ local: CARD, reach: 2.6, label: 'Read the card on the gatepost', use: (c) => c.ui.read({ title: 'IN MEMORY', html: '<p style="text-align:center"><b>JUNE HARROW</b></p><p>Taken from us on this road, at 2:47 in the morning. One year ago tonight.</p><p>We keep the gate locked now. Those who loved her know the hour.</p><p style="opacity:.7">Whoever you were: you could have stopped.</p>' + (coop ? '<p style="font-size:.8em">The lock has a fourth wheel now. Its figure is the number of candles burning at the corner post, at the far end of the fence. They do not stay lit. Count them as you turn it.</p>' : '') }) }];
+        if (!sv.open) list.push({ local: LOCK, reach: 1.6, label: 'The gate is padlocked: try the combination', use: (c) => c.ui.keypad({ title: coop ? 'PADLOCK · 4 FIGURES' : 'PADLOCK · 3 FIGURES', length: coop ? 4 : 3, hint: coop ? 'The hour, then the candles at the corner post.' : 'Those who loved her know the hour.', onEnter: (code) => { const ok = coop ? code.slice(0, 3) === '247' && (+code[3] === sv.cn || (+code[3] === cnPrev && now - cnAt < 2.5)) : code === '247'; if (!ok) { c.audio.burst({ freq: 200, dur: 0.2, vol: 0.4 }); return false; } place.set('open', 1); c.audio.lampClick(0.8); c.audio.doorCreak(0.5, 0, 1.2); c.g.clockGlitch(1.5); return true; } }) });
         return list;
       },
       update(t, s) {
@@ -703,13 +715,20 @@ export function buildAshbyHouse(place) {
           k.f.material.opacity = fl; k.g.material.opacity = 0.22 * fl; k.f.scale.y = 0.4 * (0.85 + 0.3 * fl);
         }
         porchLight.intensity = candles[candles.length - 1].on ? 4.5 + Math.sin(t * 9) * 0.8 : 0;
+        const n = coop && !sv.open ? sv.cn || 0 : 0;
+        shrine.forEach((k, i) => { k.j.scale.setScalar(coop ? 1 : 0.0001); k.f.material.opacity = i < n ? 0.8 + 0.2 * Math.sin(t * 11 + k.ph) : 0; });
       },
+      onShared(k, v) { if (k === 'cn') { cnAt = now; } else if (k === 'cnp') cnPrev = v; },
       onDeliver(c) { parcel.visible = true; after = { t: 0, stage: 0, n: 0, next: 0 }; },
       tick(c) {
         const { dt, lx, lz, audio, g } = c;
         common(c);
-        coop = c.coop;
-        const openNow = !!sv.open && (!coop || !!sv.gate);
+        coop = c.coop; now += dt;
+        if (coop && !sv.open && !g.guest) {
+          cnT -= dt;
+          if (cnT <= 0) { cnT = CN_EVERY; let n; do n = 1 + Math.floor(Math.random() * 6); while (n === sv.cn); place.set('cnp', sv.cn || 0); place.set('cn', n); }
+        }
+        const openNow = !!sv.open;
         gateBar.off = openNow;
         gateK += ((openNow ? 1 : 0) - gateK) * Math.min(1, dt * 3);
         leaf.rotation.y = 1.25 * gateK; lock.scale.setScalar(sv.open ? 0.0001 : 1);

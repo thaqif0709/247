@@ -4,7 +4,8 @@
 //
 // Storeys are real heights (3.2 m each). The walker's `floor` says which storey's walls stop
 // him; the lift carries him between them. What two players must agree on is in place.sv:
-//   power   the lift has power (alone: switched on once; with two: only while the handle is held)
+//   power   the lift has power
+//   been3   (two players) the car has been sent to the third floor once
 //   code    the night-service code shown on the lift control box
 //   ok      the code has been entered
 //   lift    { seq, to }: the lift's latest order (seq counts them; the first one goes wrong)
@@ -263,6 +264,9 @@ export function buildFlats(place) {
   let coop = false, beenWrong = false;
   let seen405 = false, knocked = false, lobbyDead = false, flick = 0;
   const powered = () => !!sv.power;
+  let peerIn = false;
+  // What the box says the car is carrying: whoever is in it, and on two of its trips one more.
+  const load = () => (peerIn || inCar ? 1 : 0) + (ride && (ride.wrong || ride.down) || (third && !third.done) ? 1 : 0);
   const setDoor = (f, k) => { const d = doors[f]; d.open = k; d.leaves[0].position.z = -0.35 - 0.62 * k; d.leaves[1].position.z = 0.35 + 0.62 * k; };
   for (const f of [0, ...UP]) setDoor(f, f === 0 ? 1 : 0);
   drawInd('G'); drawLcd('', false);
@@ -288,23 +292,44 @@ export function buildFlats(place) {
       
       if (me.floor === 0 && !inCar) {
         // The control box: power, and the code.
-        if (coop) list.push({ local: CTRL, reach: 1.5, floor: 0, hold: true, label: 'the lift power handle', use: (c) => { place.set('power', c.me + 1); c.audio.lampClick(0.8); }, release: () => { if (sv.power) place.set('power', 0); } });
-        else if (!sv.power) list.push({ local: CTRL, reach: 1.5, floor: 0, label: 'Pull the lift power handle', use: (c) => { place.set('power', 1); c.audio.lampClick(0.9); c.subs.hint(`The lift hums. The display on the box reads ${sv.code}.`, 7); } });
+        if (coop && sv.power) {
+          // Two players: the car is driven from here, blind. The box shows the code the car wants
+          // and the load it is carrying, and never where it is; the indicator in the car lies.
+          // So the one in the car reads the floor off the wall, and the one here sends it on.
+          list.push({ local: new THREE.Vector3(CTRL.x - 0.08, CTRL.y + 0.12, CTRL.z), reach: 1.5, floor: 0, label: 'Read the display', use: (c) => c.subs.hint(sv.ok ? `LOAD: ${load()} ${load() === 1 ? 'PERSON' : 'PERSONS'}. The box does not show where the car is.` : `NIGHT SERVICE CODE: ${sv.code}. The car wants it typed in before it will answer the box.`, 7) });
+          if (sv.ok && !ride) {
+            const send = (up) => (c) => {
+              c.audio.lampClick(0.7);
+              let to;
+              if (up) to = carAt === 0 ? (sv.been3 ? (Math.random() < 0.5 ? 3 : 4) : 3) : carAt === 3 ? (Math.random() < 0.65 ? 4 : 0) : 4;
+              else to = 0;
+              if (to === carAt) { c.subs.hint('A relay clicks. Nothing else.', 4); return; }
+              if (to === 3) place.set('been3', 1);
+              order(to);
+              c.subs.hint('Somewhere up the shaft, the car moves.', 4);
+            };
+            list.push({ local: new THREE.Vector3(CTRL.x - 0.36, CTRL.y - 0.3, CTRL.z), reach: 1.5, floor: 0, label: 'Send the car UP', use: send(true) });
+            list.push({ local: new THREE.Vector3(CTRL.x + 0.36, CTRL.y - 0.3, CTRL.z), reach: 1.5, floor: 0, label: 'Send the car DOWN', use: send(false) });
+          }
+        }
+        else if (!sv.power) list.push({ local: CTRL, reach: 1.5, floor: 0, label: 'Pull the lift power handle', use: (c) => { place.set('power', 1); c.audio.lampClick(0.9); c.subs.hint(coop ? `The lift hums. The display reads ${sv.code}. The car is driven from this box: one of you has to ride it.` : `The lift hums. The display on the box reads ${sv.code}.`, 8); } });
         else list.push({ local: CTRL, reach: 1.5, floor: 0, label: 'Read the display', use: (c) => c.subs.hint(`NIGHT SERVICE CODE: ${sv.code}`, 6) });
         list.push({ local: BOXES, reach: 1.6, floor: 0, label: 'Look at the letterboxes', use: (c) => c.ui.read({ title: 'MARLOW COURT · LETTERBOXES', html: '<p>Thirty-two boxes, every one of them choked with post. Final demands. Free papers gone brown.</p><p>The newest postmark you can find is more than a year old.</p><p>407 has no name on it. Somebody has pushed one white envelope in on top of the rest. It is damp, and it is addressed, in pencil, to <b>R. Cole</b>.</p>' }) });
       }
       // In the car: the buttons.
       if (inCar && !ride && carAt === me.floor) {
         const go = (to) => (c) => {
-          if (!powered()) { c.audio.click(); c.subs.hint(coop ? 'Nothing. The lift only has power while someone holds the handle on the control box in the lobby.' : 'Nothing. The lift is dead. There is a control box on the lobby wall.', 7); return; }
+          if (!powered()) { c.audio.click(); c.subs.hint('Nothing. The lift is dead. There is a control box on the lobby wall.', 7); return; }
           if (!sv.ok) {
-            c.ui.keypad({ title: 'NIGHT SERVICE · ENTER CODE', length: 4, hint: 'The code is on the lift control box in the lobby.', onEnter: (code) => {
+            c.ui.keypad({ title: 'NIGHT SERVICE · ENTER CODE', length: 4, hint: coop ? 'The code is on the control box in the lobby. Whoever is there can read it out.' : 'The code is on the lift control box in the lobby.', onEnter: (code) => {
               if (code !== String(sv.code)) { c.audio.burst({ freq: 180, dur: 0.25, vol: 0.4 }); return false; }
-              place.set('ok', 1); c.audio.beep(); order(to); return true;
+              place.set('ok', 1); c.audio.beep(); if (coop) c.subs.hint('NIGHT SERVICE. The buttons in here are dead now: the car answers to the control box in the lobby.', 8); else order(to); return true;
             } });
             return;
           }
-          c.audio.click(); order(to);
+          c.audio.click();
+          if (coop) { c.subs.hint('The button does nothing. The car answers to the control box in the lobby. Tell them what floor the wall says.', 6); return; }
+          order(to);
         };
         // (the buttons ride with the car)
         if (carAt !== 4) list.push({ local: new THREE.Vector3(PANEL.x, carAt * H + PANEL.y, PANEL.z), reach: 1.6, label: 'Press 4', use: go(4) });
@@ -312,7 +337,7 @@ export function buildFlats(place) {
       }
       // On a landing with the car somewhere else: call it.
       if (!inCar && !ride && carAt !== me.floor && (me.floor === 0 || UP.includes(me.floor)))
-        list.push({ local: new THREE.Vector3(LX1 + 0.05, me.floor * H + 1.2, 0.95), reach: 1.4, floor: me.floor, label: 'Call the lift', use: (c) => { if (powered()) { c.audio.click(); order(me.floor); } else c.subs.hint('The button does nothing. No power.', 4); } });
+        list.push({ local: new THREE.Vector3(LX1 + 0.05, me.floor * H + 1.2, 0.95), reach: 1.4, floor: me.floor, label: 'Call the lift', use: (c) => { if (coop && powered()) { c.audio.click(); c.subs.hint('Nothing comes. The car answers to the control box in the lobby.', 5); } else if (powered()) { c.audio.click(); order(me.floor); } else c.subs.hint('The button does nothing. No power.', 4); } });
       return list;
     },
     update(t, s) {
@@ -326,6 +351,7 @@ export function buildFlats(place) {
     tick(c) {
       const { dt, foot, audio, g } = c;
       coop = c.coop;
+      peerIn = !!c.others?.some((o) => o.lx < LX1 - 0.02 && o.lx > LX0 && Math.abs(o.lz) < LZ);
       me = { lx: c.lx, lz: c.lz, floor: foot.floor };
       if (sv.code === undefined && c.me === 0) place.set('code', String(1000 + Math.floor(Math.random() * 9000)));
       inCar = c.lx < LX1 - 0.02 && c.lx > LX0 && Math.abs(c.lz) < LZ && (ride && ride.stage !== 'closing' ? ride.aboard : foot.floor === carAt);
@@ -336,10 +362,10 @@ export function buildFlats(place) {
       if (o && o.seq !== lastSeq && !ride) {
         lastSeq = o.seq;
         // The first trip to the fourth floor stops a floor short.
-        const wrong = o.to === 4 && carAt === 0 && !beenWrong;
-        const to = wrong ? 3 : o.to;
+        const wrong = coop ? o.to === 3 && carAt === 0 && !beenWrong && inCar : o.to === 4 && carAt === 0 && !beenWrong;
+        const to = wrong && !coop ? 3 : o.to;
         if (wrong) beenWrong = true;
-        if (to !== carAt) ride = { from: carAt, to, t: 0, stage: 'closing', aboard: inCar, wrong, slow: third && !third.done ? 2.6 : 0, down: o.to === 0 && carAt === 4 };
+        if (to !== carAt) ride = { from: carAt, to, t: 0, stage: 'closing', aboard: inCar, wrong, slow: third && !third.done ? 2.6 : 0, down: o.to === 0 && carAt === 4, lie: 1 + (o.seq % 3) };
         if (ride?.slow) { third.closing = true; g.ray('liftDark', true); }
       }
       // ---- The ride ----
@@ -365,7 +391,7 @@ export function buildFlats(place) {
           }
           const shown = Math.round(carY / H);
           // (On the trip that goes wrong it counts all the way to 4.)
-          drawInd(r.wrong ? ['G', '1', '2', '4'][Math.min(3, Math.round(k * 3))] : shown === 0 ? 'G' : String(shown));
+          drawInd(coop ? 'G1234'[(shown + r.lie) % 5] : r.wrong ? ['G', '1', '2', '4'][Math.min(3, Math.round(k * 3))] : shown === 0 ? 'G' : String(shown));
           // The ride down: the lamp goes, and comes back.
           if (r.down && r.aboard && !riderScare && k > 0.3) riderScare = { t: 0, stage: 0 };
           if (k >= 1) { r.stage = 'opening'; r.t = 0; carAt = r.to; carY = r.to * H; if (r.aboard) { foot.floor = r.to; audio.tone({ freq: 880, to: 660, dur: 0.5, vol: 0.12 }); } }
@@ -416,7 +442,7 @@ export function buildFlats(place) {
           th.stage = 1; june.position.copy(far); june.face(-20.85, 0); june.show();
           g.dread = Math.max(g.dread, 0.85); g.ray('liftWrong', true);
           audio.tone({ freq: 49, to: 55, dur: 4, vol: 0.3, attack: 1.5 });
-          c.subs.hint('This is not the fourth floor. Press 4 again.', 7);
+          c.subs.hint((coop ? 'This is not the fourth floor. Tell your partner what the wall says: the car goes where the box sends it.' : 'This is not the fourth floor. Press 4 again.'), 7);
         }
         if (th.stage === 1 && foot.floor === 3) {
           const d = Math.hypot(c.lx - june.position.x, c.lz - june.position.z);

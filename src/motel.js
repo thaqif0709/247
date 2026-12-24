@@ -9,7 +9,7 @@
 //
 // The puzzle: the hatch in the seventh door is held shut by a DOOR RELEASE button inside the
 // reception window, thirty metres away. Alone, a press holds it open for 45 seconds. With two
-// players it is open only while one of them keeps the button held.
+// players it is a panel of six switches: the order is blinked on the door lamps, out on the row.
 //
 // What happens: the row is dark on the way out. After the scan, room 4's door (shut when he
 // passed it) stands ajar on a television's light. Once he is past it the door lamps come on one
@@ -406,11 +406,13 @@ export function buildMotel(place) {
     ajar: 0, whispered: false, sawDoor: false, hissT: 0,
     wave: null,            // { n: the next lamp to light, t: seconds to it, lit: how many have }
     waved: false, said: false,
+    blink: { i: -1, t: 1.5, on: -1 }, panelT: 0,   // two players: the sequence on the lamps, and the panel's lock-out
     june: null,            // { t, seen } while she is standing there
     after: -1, signBack: 0,   // seconds since she went; the sign coming back on
   };
   const debug = { st, DOOR, BUTTON, REGISTER, SIGN, FRONT, lamps, fig, forceCoop: null };
-  const isOpen = () => !!(place.sv.open || place.sv.held);
+  const isOpen = () => !!place.sv.open;
+  const newSeq = () => { let q = ''; while (q.length < 4) { const d = String(1 + Math.floor(Math.random() * 6)); if (d !== q[q.length - 1]) q += d; } return q === place.sv.seq ? newSeq() : q; };
   const dist = (p) => Math.hypot(p.x - st.lx, p.z - st.lz);
   const near = (p, vol, fall = 60) => vol / (1 + dist(p) ** 2 / fall);
   const pan = (p) => (st.c && st.c.d ? st.c.hear(p).pan * 0.8 : 0);
@@ -468,7 +470,7 @@ export function buildMotel(place) {
     locked: () => (isOpen() ? null : 'The hatch is held shut'),
     onLocked(c) {
       c.audio.burst({ freq: 300, dur: 0.08, vol: 0.5 }); c.audio.burst({ freq: 2200, type: 'bandpass', q: 3, dur: 0.05, vol: 0.2, when: 0.09 });   // it rattles, and holds
-      c.subs.hint(st.coop ? 'Held shut. Someone has to hold the DOOR RELEASE in the office while the other delivers.' : 'Held shut. There is a DOOR RELEASE in the office, at the other end of the row.', 6);
+      c.subs.hint(st.coop ? 'Held shut. The DOOR RELEASE panel is in the office. It wants the order the door lamps are blinking in: one of you watches the row, one works the panel.' : 'Held shut. There is a DOOR RELEASE in the office, at the other end of the row.', 6);
     },
     waypoint: () => (isOpen() ? slotAt : BUTTON),
 
@@ -490,8 +492,24 @@ export function buildMotel(place) {
       }];
       if (d.stage !== 'carrying') return list;
       if (st.coop) {
-        // Two players: it is live only while one of them keeps it down.
-        list.push({ local: BUTTON, reach: 1.9, hold: true, label: 'the door release', use: (c) => { st.c = c; place.set('held', true); }, release: () => place.set('held', false) });
+        // Two players: the release is a row of six unmarked switches, and it wants four of them in
+        // an order. The order is blinked on the lamps over the doors, out on the row, where the
+        // one at the panel cannot see it (sv.seq, set by the host; a mistake draws a new one).
+        if (!place.sv.open) list.push({
+          local: BUTTON, reach: 1.9, label: 'Work the release panel',
+          use: (c) => {
+            st.c = c;
+            if (st.panelT > 0) { c.subs.hint('The panel is dead for a moment. Wait.', 3); return; }
+            c.ui.keypad({
+              title: 'DOOR RELEASE \u00b7 SIX SWITCHES', length: 4, hint: 'Four switches, 1 to 6, in the order the door lamps blink. Somebody on the row has to call it.',
+              onEnter: (code) => {
+                if (code === place.sv.seq) { place.set('open', true); c.subs.hint('The hatch at room 7 is released.', 5); return true; }
+                place.set('miss', (place.sv.miss || 0) + 1); place.set('seq', newSeq());
+                return false;
+              },
+            });
+          },
+        });
       } else {
         list.push({
           local: BUTTON, reach: 1.9, label: 'Press the door release',
@@ -509,10 +527,18 @@ export function buildMotel(place) {
     // A shared variable has changed (here, or for the other player).
     onShared(k, v, remote) {
       const a = st.c?.audio;
-      if (k === 'open' || k === 'held') {
+      if (k === 'seq') { st.blink = { i: -1, t: 2.5, on: -1 }; return; }
+      if (k === 'miss' && v) {
+        // Wrong: the panel drops out, and somebody knocks from inside one of the rooms.
+        st.panelT = 4;
+        const door = V(FRONT + 0.2, 1.3, DOOR(1 + (v * 2) % 6));
+        if (a) { a.burst({ freq: 180, dur: 0.25, vol: near(BUTTON, 0.6, 60) }); for (let i = 0; i < 3; i++) a.bang(near(door, 0.9, 90) + 0.05, pan(door), 0.5 + i * 0.22); }
+        if (st.stage === 'carrying') st.c?.subs.hint('Wrong. The lamps have started a new order.', 5);
+        return;
+      }
+      if (k === 'open') {
         if (v) {
           if (a) { a.lampClick(near(BUTTON, 1, 120) + 0.15); a.tone({ freq: 100, to: 98, dur: 0.5, vol: near(BUTTON, 0.2, 80), type: 'square' }); a.burst({ freq: 3200, type: 'highpass', dur: 0.4, vol: near(BUTTON, 0.3, 80) }); }
-          if (k === 'held' && remote && st.stage === 'carrying') st.c?.subs.hint('The hatch at room 7 is released while the button is held.', 5);
         } else {
           // It clacks shut.
           if (a) { a.lampClick(near(slotAt, 0.9, 200) + 0.2); a.burst({ freq: 200, dur: 0.12, vol: near(slotAt, 0.8, 120) + 0.1 }); }
@@ -541,7 +567,17 @@ export function buildMotel(place) {
       place.buzzAt.copy(atDoor ? slotAt : BUTTON);
       place.buzz = live ? (atDoor ? 0.7 : 1) : 0.2 * p;
       st.press = Math.max(0, st.press - dt);
-      dome.position.y = OW.y0 + 0.2 - (place.sv.held || st.press > 0 ? 0.045 : 0);
+      dome.position.y = OW.y0 + 0.2 - (st.press > 0 ? 0.045 : 0);
+      // Two players: the order, on the lamps. Each door's lamp in turn, then a long dark gap.
+      st.panelT = Math.max(0, st.panelT - dt);
+      const q = st.coop && !open && st.stage === 'carrying' && !st.wave && !st.waved ? place.sv.seq : null, bl = st.blink;
+      if (q) {
+        bl.t -= dt;
+        if (bl.t <= 0) {
+          if (bl.on >= 0) { setLamp(lamps[bl.on], 0); bl.on = -1; bl.t = bl.i >= 3 ? 3.2 : 0.45; if (bl.i >= 3) bl.i = -1; }
+          else { bl.i++; bl.on = +q[bl.i] - 1; setLamp(lamps[bl.on], 1); bl.t = 0.75; if (dist(V(FRONT, 0, lamps[bl.on].z)) < 40) clack(lamps[bl.on], near(V(FRONT, 0, lamps[bl.on].z), 0.5, 60)); }
+        }
+      } else if (bl.on >= 0) { if (!st.wave && !st.waved) setLamp(lamps[bl.on], 0); bl.on = -1; bl.i = -1; bl.t = 1.5; }
       dome.material.emissive.setHex(open ? 0x7a1408 : 0x300806);
       st.hatch += ((open ? 1 : 0) - st.hatch) * (1 - Math.exp(-dt * (open ? 9 : 30)));
       flapHinge.rotation.z = st.hatch * 1.15;
@@ -607,6 +643,7 @@ export function buildMotel(place) {
     tick(c) {
       const { dt, d, lx, lz, audio, g } = c;
       st.c = c; st.coop = debug.forceCoop ?? !!c.coop; st.stage = d.stage; st.lx = lx; st.lz = lz; st.tickAt = st.time;
+      if (st.coop && !g.guest && !place.sv.seq && d.stage === 'carrying') place.set('seq', newSeq());
 
       // 1. Carrying it along the row: he counts the doors.
       if (!st.six && d.stage === 'carrying' && lx < FRONT + WALK + 2.5 && Math.abs(lz - DOOR(6)) < 2.6) {
