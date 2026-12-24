@@ -107,7 +107,11 @@
 #coop-status { min-height: 1.2em; margin-top: 6px; }
 #coop-status.code, #coop-status.ok { color: var(--accent); }
 #coop-status.bad { color: var(--accent); text-decoration: underline; }
-#nights { display: flex; gap: 10px; align-items: center; font-size: clamp(8px, 0.85vw, 11px); cursor: default; }
+#settings { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; max-width: 80vw; font-size: clamp(8px, 0.85vw, 11px); cursor: default; }
+    #settings .dim { opacity: 0.6; }
+    #settings button { font: inherit; min-width: 4em; padding: 8px 0; color: var(--paper); background: transparent; border: 0; box-shadow: 0 0 0 2px var(--mid); cursor: pointer; }
+    #settings button.on { color: var(--ink); background: var(--accent); box-shadow: 0 0 0 2px var(--ink); }
+    #nights { display: flex; gap: 10px; align-items: center; font-size: clamp(8px, 0.85vw, 11px); cursor: default; }
     #nights button { font: inherit; width: 2.6em; padding: 8px 0; color: var(--paper); background: transparent; border: 0; box-shadow: 0 0 0 2px var(--mid); cursor: pointer; }
     #nights button.on { color: var(--ink); background: var(--accent); box-shadow: 0 0 0 2px var(--ink); }
     #nights button.far { opacity: 0.45; }
@@ -200,7 +204,7 @@
       <span></span><span class="ctl"><span>Drive / brake</span><b>W S</b></span>
       <span></span><span class="ctl"><span>Steer</span><b>A D</b></span>
       <span></span><span class="ctl"><span>Use</span><b>E</b></span>
-      <span></span><span class="ctl"><span>Focus · hold lane</span><b>Space</b></span>
+      <span></span><span class="ctl"><span>Auto drive (hold)</span><b>Space</b></span>
     </div>
     <div class="set" id="hud-foot" hidden>
       <div class="row on" id="hud-torch"><span class="lamp"></span><span>Torch</span><b>T</b></div>
@@ -243,6 +247,7 @@
     <div class="sub" id="start-sub">Night 1: The Route</div>
     <div id="nights"><span>Night</span></div>
     <div id="coop"><span>Two players:</span> <button id="coop-host" type="button">Host a game</button> <span>or</span> <input id="coop-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"> <button id="coop-join" type="button">Join</button><div id="coop-status"></div></div>
+    <div id="settings"><span>Auto drive:</span> <button id="set-auto" type="button">OFF</button> <span class="dim">the lorry keeps its lane and speed by itself. Off: only while you hold Space, or drink coffee.</span></div>
     <div id="gpu-warn" hidden>
       <b>Your browser is drawing the game without your graphics card.</b>
       It will stutter. Turn on hardware acceleration, then restart the browser:
@@ -257,7 +262,8 @@
       <b>W / S</b><span>accelerate / brake</span>
       <b>A / D</b><span>steer (hold gently)</span>
       <b>Mouse</b><span>look around: check your mirrors</span>
-      <b>Right mouse / Space</b><span>focus (zoom in)</span>
+      <b>Space (hold)</b><span>auto drive: the lorry keeps its lane and speed</span>
+      <b>Right mouse</b><span>focus (zoom in); Space does too when you look at a mirror</span>
       <b>E / Left click</b><span>use what you're looking at</span>
       <b>F</b><span>wipers</span>
       <b>H</b><span>high beams</span>

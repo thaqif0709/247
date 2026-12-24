@@ -47,7 +47,8 @@ The two browsers talk through a small relay (`server/`, a Node WebSocket server 
 | W / S | Accelerate / brake |
 | A / D | Steer (hold gently; the wheel self-centres) |
 | Mouse | Look around and check the mirrors |
-| Right mouse / Space | Focus (zoom in) |
+| Space (hold) | Auto drive: the lorry keeps its lane and speed while held. It also does while he drinks coffee. "Auto drive" on the first screen keeps it on all the time (brake to stop, W to pull away) |
+| Right mouse | Focus (zoom in). Space zooms too when looking at a mirror |
 | E / Left click | Use whatever you're looking at (a prompt shows its key); get out of the cab when parked at a drop |
 | F | Wipers |
 | H | High beams |

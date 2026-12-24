@@ -75,7 +75,7 @@ const N2 = [
   {
     id: 'n2-box', when: (g) => g.dist > 330,
     say: [['MARGE', "And somebody's put a fourth box on you again. Label's all scratched out. You leave that one be, y'hear?"], ['RAY', RAY2.n2box]],
-    hint: 'C  coffee  ·  R  radio  ·  Space  hold the lane',
+    hint: 'C  coffee  ·  R  radio  ·  Space  hold to auto drive',
   },
   {
     // Another driver on the channel. Nobody else hears him.

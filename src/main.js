@@ -191,6 +191,15 @@ for (const n of [1, 2, 3, 4, 5]) {
   $('nights').appendChild(b);
 }
 for (const ev of ['click', 'mousedown', 'pointerdown']) $('nights').addEventListener(ev, (e) => e.stopPropagation());
+const CRUISE = 20;   // m/s, 72 km/h
+const SETTINGS = { autoDrive: (() => { try { return localStorage.getItem('247-autodrive') === '1'; } catch { return false; } })() };
+// Settings on the first screen: auto drive, always on (remembered).
+{
+  const b = $('set-auto'), show = () => { b.textContent = SETTINGS.autoDrive ? 'ON' : 'OFF'; b.classList.toggle('on', SETTINGS.autoDrive); };
+  b.addEventListener('click', () => { SETTINGS.autoDrive = !SETTINGS.autoDrive; try { localStorage.setItem('247-autodrive', SETTINGS.autoDrive ? '1' : '0'); } catch {} show(); });
+  for (const ev of ['click', 'mousedown', 'pointerdown']) $('settings').addEventListener(ev, (e) => e.stopPropagation());
+  show();
+}
 
 function start() {
   if (g.net?.on && !g.started && !g.mayStart()) return;
@@ -283,8 +292,10 @@ function updateTasks() {
   }
 }
 
-// Lane assist: how strongly to take the wheel (k, 0..1) and where to steer it. Full while
-// focusing; otherwise only near an edge, judged on where the lorry will be in ~0.7 s.
+// Auto drive: the lorry keeps its lane and its speed by itself, but only while he asks it to:
+// holding Space (or the right mouse button), drinking from the thermos, or with "Auto drive"
+// switched on in the settings on the first screen. Otherwise the wheel is entirely his: near an
+// edge there is a rumble-strip buzz as a warning, and nothing takes the wheel.
 const EDGE_START = 2.4, EDGE_FULL = 3.1;   // |lateral| in metres; the shoulder starts at 3.4
 function laneAssist(dt) {
   g.latV = g.prevLat === undefined ? 0 : (g.lat - g.prevLat) / Math.max(dt, 1e-3);
@@ -293,13 +304,13 @@ function laneAssist(dt) {
   const ahead = g.lat + THREE.MathUtils.clamp(g.latV, -6, 6) * 1.1;
   const focusing = keys.Focus || keys.Space;
   const edge = THREE.MathUtils.clamp((Math.max(Math.abs(g.lat), Math.abs(ahead)) - EDGE_START) / (EDGE_FULL - EDGE_START), 0, 1);
-  const k = focusing ? 1 : edge;
+  const k = g.autoDrive ? 1 : 0;
   // Steer for a point down the road, back toward our lane (the same law the test autopilot uses).
   const want = roadYaw(g.s + 15) + (g.lat - LANE) * 0.08;
   const steer = THREE.MathUtils.clamp((want - g.yaw) * 6 - g.steer * 0.5, -1, 1);
   // Rumble strip: a buzz through the cab while the edge assist is pulling.
   g.rumbleT = (g.rumbleT ?? 0) - dt;
-  if (!focusing && edge > 0.15 && g.rumbleT <= 0 && audio.ready) {
+  if (!k && edge > 0.15 && g.rumbleT <= 0 && audio.ready) {
     g.rumbleT = 0.09;
     audio.burst({ freq: 70, dur: 0.07, vol: 0.35 * edge, pan: g.lat < 0 ? -0.6 : 0.6 });
   }
@@ -434,10 +445,8 @@ function step(dt) {
     const want = roadYaw(g.s + 15) + (g.lat - (g.autoLane ?? LANE)) * 0.08;
     target = THREE.MathUtils.clamp((want - g.yaw) * 6 - g.steer * 0.5, -1, 1);
   }
-  // Lane assist. Holding focus (Space / right mouse) keeps the lane for him, so the player can
-  // stare at a mirror or a sign as long as they like. And whenever the lorry is about to run
-  // off either edge of the road (drifting, dozing, or just looking away) the wheel is pulled
-  // back, with a rumble-strip buzz, before it gets there.
+  // Auto drive, while it is asked for (see laneAssist): the lane is kept for him.
+  g.autoDrive = control && !g.auto && (keys.Focus || keys.Space || g.drink >= 0 || SETTINGS.autoDrive);
   const assist = laneAssist(dt);
   if (assist.k > 0 && !g.auto && !g.transit) target = THREE.MathUtils.lerp(target, assist.steer, assist.k);
   // Coming up on a drop: the lorry is pulled in for him (see autoPullIn).
@@ -468,6 +477,15 @@ function step(dt) {
   const brake = control && (keys.KeyS || keys.ArrowDown) ? 1 : 0;
   let accel = g.throttle * 2.0 * (1 - g.speed / 30) - brake * 6.5 - 0.22 - g.speed * 0.004;
   if (g.offRoad) accel -= 1.2;
+  // Auto drive holds the speed too, unless he has a foot on a pedal: the speed he was doing when
+  // it took over, or (always on) a steady cruise.
+  if (g.autoDrive) {
+    if (g.cruise === undefined) g.cruise = SETTINGS.autoDrive ? CRUISE : Math.max(g.speed, 8);
+    // (Always on: braking to a stand keeps it stood, at a house or for somebody on the verge, until he pulls away.)
+    if (SETTINGS.autoDrive) { if (brake && g.speed < 0.6) g.stood = true; if (g.throttle) g.stood = false; g.cruise = g.stood ? 0 : CRUISE; }
+    if (g.throttle || brake) { if (!SETTINGS.autoDrive) g.cruise = Math.max(g.speed, 0); }
+    else { accel = THREE.MathUtils.clamp((g.cruise - g.speed) * 1.2, -2.5, 1.6); if (g.offRoad) accel -= 1.2; g.throttle = accel > 0.1 ? 0.5 : 0.15; }
+  } else g.cruise = undefined;
   if (auto) { accel = auto.accel; g.throttle = accel > 0.2 ? 0.5 : 0; }
   if (cut) { accel = THREE.MathUtils.clamp(((cut.v ?? 0) - g.speed) * (cut.gain ?? 2), -(cut.brake ?? 7), 2.6); g.throttle = accel > 0.2 ? 0.7 : 0; }
   g.speed = Math.max(0, g.speed + accel * dt);
@@ -554,7 +572,8 @@ function step(dt) {
   // Tipping the head back to drink: up and slightly to the side, away from the road.
   lorry.head.rotation.set(g.look.pitch + g.drinkTilt * 0.62, g.look.yaw * (1 - g.drinkTilt * 0.5), g.drinkTilt * 0.08);
   // Focus: hold right mouse or Space to narrow the view (for reading mirrors and signs).
-  const fov = cut?.fov ?? (keys.Focus || keys.Space ? 30 : 68);
+  // (Space is also auto drive, so it only narrows the view when he has looked off the road, at a mirror or a sign.)
+  const fov = cut?.fov ?? (keys.Focus || (keys.Space && Math.abs(g.look.yaw) > 0.3) ? 30 : 68);
   if (Math.abs(lorry.camera.fov - fov) > 0.1) { lorry.camera.fov += (fov - lorry.camera.fov) * Math.min(1, dt * 8); lorry.camera.updateProjectionMatrix(); }
 
   updateLook();
