@@ -112,6 +112,7 @@ export function limbGeo(a, b, r0, r1, sides = 5) {
 // w, h: the size of the figure (metres); hands: 'down' or 'glass' (flat on the glass either side).
 export function apparition({ w = 0.9, h = 1.3, hands = 'down', tint = 0xffffff } = {}) {
   const group = new THREE.Group();
+  group.userData.ghost = true;
   // The body fills the whole frame: hands (when on the glass) beside where her head will be,
   // shoulders a little under halfway down, the dress to the bottom edge.
   const bodyTex = texture(32, 48, (g, W, H) => {
@@ -204,6 +205,7 @@ export function standingFigure({ glow = 0x8a8880, scale = 1.2 } = {}) {
   let shown = false, flick = 0, next = 0;
   const apply = (on) => { f.visible = true; f.scale.setScalar(on ? scale : 0.0001); };
   apply(false);
+  f.userData.ghost = true;   // (the passenger's camera looks for these)
   f.head = head;
   f.face = (x, z) => { f.rotation.y = Math.atan2(-(x - f.position.x), -(z - f.position.z)); };
   f.show = () => { shown = true; flick = 0; apply(true); };

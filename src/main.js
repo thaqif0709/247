@@ -63,6 +63,7 @@ function makeWoman(layer, glow = 0x3a3a36, fog = true) {
   add(new THREE.BoxGeometry(0.25, 0.66, 0.05), hair, 0, 1.47, -0.12);               // hair hanging over the face, to the chest: no face to see
   add(new THREE.SphereGeometry(0.12, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 1.7, 0);   // crown
   f.traverse((o) => o.layers.set(layer));
+  f.userData.ghost = true;
   f.visible = false;
   scene.add(f);
   return f;
@@ -144,6 +145,7 @@ addEventListener('keydown', (e) => {
     switch (e.code) {
       case 'KeyE': interact(); break;
       case 'KeyT': foot.setTorch(!foot.torchOn); audio.click(); break;
+      case 'KeyV': takePhoto(); break;
       case 'KeyP': cyclePalette(); break;
       case 'Backquote': $('debug').hidden = !$('debug').hidden; break;
     }
@@ -161,6 +163,7 @@ addEventListener('keydown', (e) => {
     case 'KeyE': if (g.reading) showCard(false); else interact(); break;
     case 'Escape': if (g.reading) showCard(false); break;
     case 'KeyC': drinkCoffee(); break;
+    case 'KeyV': takePhoto(); break;
     case 'KeyP': cyclePalette(); break;
     case 'Backquote': $('debug').hidden = !$('debug').hidden; break;
   }
@@ -409,6 +412,75 @@ function updateLook() {
   } else el.hidden = true;
   $('dot').classList.toggle('on', !!looking);
 }
+// ---------- The passenger's camera ----------
+// In a two-player game the passenger carries a camera (V). A photograph of a parcel where it was
+// left is proof of delivery; a photograph with her in it is worth more. The points are the
+// pair's, kept for the night and shown on the end card.
+const SHOT = { DELIVERY: 100, GHOST: 250 };
+const photo = { t: 0, n: 0, score: 0, drops: new Set(), ghosts: new Map(), ray: new THREE.Raycaster(), v: new THREE.Vector3(), w: new THREE.Vector3() };
+const flashEl = document.createElement('div');
+flashEl.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:25;';
+document.body.appendChild(flashEl);
+function inFrame(cam, world, maxDist) {
+  const d = cam.getWorldPosition(photo.w).distanceTo(world);
+  if (d > maxDist) return 0;
+  const n = photo.v.copy(world).project(cam);
+  return n.z < 1 && Math.abs(n.x) < 0.8 && Math.abs(n.y) < 0.85 ? d : 0;
+}
+// Nothing solid between the lens and the point (glass, rain and glows do not count).
+function clearTo(cam, world, dist, self) {
+  const from = cam.getWorldPosition(photo.w);
+  photo.ray.set(from, photo.v.copy(world).sub(from).normalize());
+  photo.ray.far = dist - 0.6; photo.ray.layers.mask = cam.layers.mask; photo.ray.camera = cam;
+  for (const h of photo.ray.intersectObjects(scene.children, true)) {
+    const o = h.object, m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (!o.isMesh || !m || m.transparent || m.opacity < 1 || m.blending === THREE.AdditiveBlending) continue;
+    let p = o, vis = true, mine = false;
+    for (; p; p = p.parent) { if (!p.visible) vis = false; if (p === self || p === lorry.group) mine = true; }
+    if (vis && !mine && o.getWorldScale(new THREE.Vector3()).x > 0.01) return false;
+  }
+  return true;
+}
+function ghostsInFrame(cam) {
+  const out = [];
+  scene.traverse((o) => {
+    if (!o.userData.ghost) return;
+    for (let p = o; p; p = p.parent) if (!p.visible) return;
+    if (o.getWorldScale(photo.v).x < 0.3) return;
+    let mesh = null, alpha = 0;
+    o.traverse((c) => { if (c.isMesh || c.isSprite) { mesh ??= c; alpha = Math.max(alpha, c.material.opacity ?? 1); } });
+    if (!mesh || alpha < 0.25 || !cam.layers.test(mesh.layers)) return;
+    const at = o.getWorldPosition(new THREE.Vector3()); if (!o.isMesh) at.y += 1.4 * o.getWorldScale(photo.v).y;
+    const d = inFrame(cam, at, 90);
+    if (d && clearTo(cam, at, d, o)) out.push(o);
+  });
+  return out;
+}
+function takePhoto() {
+  if (!g.guest || !g.net?.live || g.transit || g.fade || ui.open) return;
+  const now = performance.now();
+  if (now - photo.t < 1800) return;
+  photo.t = now;
+  const cam = g.onFoot ? foot.camera : lorry.camera;
+  cam.updateMatrixWorld(true);
+  if (audio.ready) { audio.click(); audio.burst({ freq: 3200, type: 'highpass', dur: 0.06, vol: 0.5 }); audio.tone({ freq: 2400, to: 5200, dur: 0.9, vol: 0.015, when: 0.1 }); }
+  flashEl.style.transition = 'none'; flashEl.style.opacity = '0.85';
+  requestAnimationFrame(() => { flashEl.style.transition = 'opacity 0.5s'; flashEl.style.opacity = '0'; });
+  let pts = 0; const got = [];
+  for (const o of ghostsInFrame(cam)) {
+    if (now - (photo.ghosts.get(o.uuid) ?? -1e9) < 20000) { got.push('her again (already on the roll)'); continue; }
+    photo.ghosts.set(o.uuid, now); pts += SHOT.GHOST; got.push(`HER +${SHOT.GHOST}`);
+  }
+  const d = g.drop;
+  if (g.onFoot && d && d.stage === 'back' && d.place.slot && !photo.drops.has(d.place.def.id)) {
+    const at = d.place.toWorld(d.place.slot.clone());
+    if (inFrame(cam, at, 9)) { photo.drops.add(d.place.def.id); pts += SHOT.DELIVERY; got.push(`proof of delivery +${SHOT.DELIVERY}`); }
+  }
+  g.fire('photo', { pts, what: got.join(', ') });
+}
+g.photo = photo;
+function photoLine() { return photo.n ? `Photographs: ${photo.n} \u00b7 Evidence: ${photo.score} points` : ''; }
+
 function interact() {
   if (g.cut?.onUse) { g.cut.onUse(); return; }
   if (g.fade || g.transit) return;
@@ -1115,6 +1187,7 @@ function endNight({ sub, note, final = false } = {}, remote = false) {
   if (!remote) g.fire?.('end', { sub, note, final });
   $('end-sub').innerHTML = sub ?? `Night ${NIGHT}: ${TONIGHT.title} &middot; End`;
   $('end-note').textContent = note ?? '';
+  if (photoLine()) $('end-note').textContent += ($('end-note').textContent ? '\n\n' : '') + photoLine();
   const next = $('next');
   if (final) { resetSave(); next.textContent = 'Drive Night 1 again'; next.onclick = () => goToNight(1, g.roomQuery?.() ?? ''); $('again').hidden = true; }
   else {
@@ -1293,6 +1366,13 @@ road.update(g.s, g.time);
 places.update(g.s, g.time);
 
 installCoop({ g, lorry, foot, scene, places, audio, subs, footCtx, $, start, landOnFoot, backInCab, fadeThrough, endNight, marker, keys });
+g.onFire('photo', (m, remote) => {
+  photo.n++; photo.score += m.pts;
+  if (remote) { flashEl.style.transition = 'none'; flashEl.style.opacity = '0.3'; requestAnimationFrame(() => { flashEl.style.transition = 'opacity 0.5s'; flashEl.style.opacity = '0'; }); if (audio.ready) audio.click(); }
+  if (!m.pts && !m.what && remote) return;
+  subs.hint(m.pts ? `${remote ? 'Your partner\u2019s photograph' : 'Photograph'}: ${m.what}. Evidence: ${photo.score} points.` : m.what ? `Photograph: ${m.what}.` : remote ? '' : 'Photograph: nothing in it worth keeping.', 5);
+  if (m.pts >= SHOT.GHOST) g.dread = Math.max(g.dread, 0.7);
+});
 g.onFire('ctl', (code, remote) => {
   if (!remote || g.guest || g.onFoot) return;
   if (code === 'KeyC' && g.cups > 0 && g.drink < 0) subs.hint('Your partner pours you a coffee.', 3);
@@ -1356,4 +1436,4 @@ function toDrop(n = 1, before = 260) {
   for (const b of BEATS) if (!b.id.startsWith('drop') || +b.id[4] < n) g.done.add(b.id);   // skip the earlier chatter
   return def;
 }
-window.__game = { footCtx, ui, g, keys, start, lorry, pixel, applyPalette, scene, THREE, traffic, placeOnLane, interact, updateLook, places, foot, audio, toDrop, PLACES, footTargets, getOut, getIn, lateralOf, roadPoint, roadYaw };
+window.__game = { endNight, footCtx, ui, g, keys, start, lorry, pixel, applyPalette, scene, THREE, traffic, placeOnLane, interact, updateLook, places, foot, audio, toDrop, PLACES, footTargets, getOut, getIn, lateralOf, roadPoint, roadYaw };

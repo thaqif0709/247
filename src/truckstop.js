@@ -607,7 +607,7 @@ export function buildTruckStop(place) {
     g.restore();
   });
   const driver = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.14), new THREE.MeshBasicMaterial({ map: driverTex, transparent: true, alphaTest: 0.5, color: new THREE.Color(2.4, 2.5, 2.4), fog: false }));
-  driver.position.set(0.55, 2.46, -0.9); driver.rotation.y = Math.PI; driver.visible = false;
+  driver.position.set(0.55, 2.46, -0.9); driver.rotation.y = Math.PI; driver.visible = false; driver.userData.ghost = true;
   rig.add(driver);
   const fig = { get visible() { return driver.visible; }, show() { driver.visible = true; }, hide() { driver.visible = false; } };
 

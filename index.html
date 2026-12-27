@@ -97,7 +97,7 @@
     #endcard .again { font: inherit; font-size: clamp(10px, 1.1vw, 14px); color: var(--ink); background: var(--paper); border: 0; padding: 14px 20px; cursor: pointer; box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--mid); }
     #endcard .again.quiet { background: transparent; color: var(--paper); box-shadow: 0 0 0 2px var(--mid); font-size: clamp(8px, 0.85vw, 11px); padding: 10px 14px; }
     #endcard .again[hidden] { display: none; }
-    #endcard .note { max-width: 46ch; text-align: center; line-height: 1.7;
+    #endcard .note { max-width: 46ch; text-align: center; line-height: 1.7; white-space: pre-line;
     }
     #coop { margin-top: 14px; font-size: clamp(11px, 1.1vw, 16px); color: var(--paper); opacity: 0.9; }
 #coop button, #coop input { font: inherit; background: var(--ink); color: var(--paper); border: 2px solid var(--mid); padding: 2px 10px; cursor: pointer; }
@@ -141,6 +141,7 @@
     #hud b { color: var(--accent); font-weight: normal; text-align: right; }
     #hud hr { grid-column: 1 / -1; width: 100%; border: 0; border-top: 2px solid var(--mid); margin: 2px 0; }
     #hud .ctl { grid-column: 2 / -1; display: flex; justify-content: space-between; gap: 10px; opacity: 0.6; }
+    #hud .cam[hidden] { display: none; }
     /* Tonight's deliveries and how tired Ray is, top left. */
     #tasks {
       position: fixed; left: 16px; top: 16px; width: clamp(190px, 19vw, 250px); padding: 10px 12px 12px;
@@ -205,6 +206,7 @@
       <span></span><span class="ctl"><span>Steer</span><b>A D</b></span>
       <span></span><span class="ctl"><span>Use</span><b>E</b></span>
       <span></span><span class="ctl"><span>Auto drive (hold)</span><b>Space</b></span>
+      <span class="cam" hidden></span><span class="ctl cam" hidden><span>Camera</span><b>V</b></span>
     </div>
     <div class="set" id="hud-foot" hidden>
       <div class="row on" id="hud-torch"><span class="lamp"></span><span>Torch</span><b>T</b></div>
@@ -214,6 +216,7 @@
       <span></span><span class="ctl"><span>Look</span><b>Mouse</b></span>
       <span></span><span class="ctl"><span>Use</span><b>E</b></span>
       <span></span><span class="ctl"><span>Focus</span><b>Space</b></span>
+      <span class="cam" hidden></span><span class="ctl cam" hidden><span>Camera</span><b>V</b></span>
     </div>
   </div>
   <div id="scanner" hidden><header>HALLOWAY FREIGHT &middot; SCAN</header><div id="scan-text"></div></div>

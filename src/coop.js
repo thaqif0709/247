@@ -160,6 +160,7 @@ export function installCoop(ctx) {
   const tmp = new THREE.Vector3(), lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
   g.coopTick = (dt) => {
     if (!net.on) return;
+    if (g.guest && g.started && !said.cam) { said.cam = true; for (const e of document.querySelectorAll('.cam')) e.hidden = false; setTimeout(() => subs.hint('You have the camera. V takes a photograph: proof of each delivery, and anything else worth proving.', 9), 6000); }
     peer.on = net.live && performance.now() - peer.seen < 4000;
     const m = last;
     // --- what the other player is doing ---
