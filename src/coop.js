@@ -62,15 +62,18 @@ export function installCoop(ctx) {
     avatar.scale.setScalar(0.0001);
     scene.add(avatar);
   }
-  // The same person sitting in the other seat (only the host sees this one: from the passenger
-  // seat the driver is the lorry's own driver).
+  // The same person sitting in the other seat: the passenger's for the host, the driver's for
+  // the guest (whose own lorry then shows no first-person body at the wheel).
+  // (Cool, dull colours: in the dark of the cab a warm jacket comes out of the palette as flat red.)
   const seated = new THREE.Group();
   {
-    const jacket = new THREE.MeshStandardMaterial({ color: 0xc8651c, roughness: 0.8, emissive: 0x2a1204 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.9 });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xb9977c, roughness: 0.8 });
+    const jacket = new THREE.MeshStandardMaterial({ color: 0x4a5a58, roughness: 0.8, emissive: 0x18221f });
+    const stripe = new THREE.MeshBasicMaterial({ color: 0x9fb0a4 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.9, emissive: 0x06080a });
+    const skin = new THREE.MeshStandardMaterial({ color: 0x8f918a, roughness: 0.8, emissive: 0x2a2c28 });
     const add = (geo, m, x, y, z, parent = seated) => { const p = new THREE.Mesh(geo, m); p.position.set(x, y, z); parent.add(p); return p; };
     add(new THREE.CapsuleGeometry(0.19, 0.4, 3, 8), jacket, 0, 0.32, 0.05);
+    for (const y of [0.24, 0.42]) add(new THREE.BoxGeometry(0.41, 0.045, 0.4), stripe, 0, y, 0.05);
     for (const x of [-0.11, 0.11]) { add(new THREE.CapsuleGeometry(0.08, 0.34, 3, 6).rotateX(Math.PI / 2), dark, x, 0.02, -0.25); add(new THREE.CapsuleGeometry(0.07, 0.3, 3, 6), dark, x, -0.2, -0.46); }
     for (const x of [-0.24, 0.24]) add(new THREE.CapsuleGeometry(0.055, 0.34, 3, 6).rotateX(0.9), jacket, x, 0.28, -0.12);
     const head = new THREE.Group(); head.position.set(0, 0.78, 0.03); seated.add(head);
@@ -173,6 +176,7 @@ export function installCoop(ctx) {
         if (m.l.ss !== undefined) g.startS = m.l.ss;
         g.clockShift = m.l.cs; g.fatigue = m.l.fa;
         if (m.l.dd > g.dropsDone && !g.onFoot) g.dropsDone = m.l.dd;
+        if (m.l.cu !== undefined) g.cups = m.l.cu;
         g.peerParked = !!m.l.pk; g.peerMicro = m.l.mi > 0;
         if (lorry.driver !== !m.f && !g.transit) lorry.setDriver(!m.f);
       }
@@ -193,7 +197,9 @@ export function installCoop(ctx) {
       u.box.scale.setScalar(peer.carry ? 1 : 0.0001);
     }
     avatar.scale.setScalar(showFoot ? 1 : 0.0001);
-    seated.scale.setScalar(peer.on && !peer.onFoot && !g.guest ? 1 : 0.0001);
+    seated.scale.setScalar(peer.on && !peer.onFoot && !(g.guest && g.transit) ? 1 : 0.0001);
+    seated.position.x = g.guest ? 0.55 : -0.55;
+    if (g.guest && peer.on) { lorry.body.visible = false; for (const h of lorry.hands) { h.pivot.visible = false; for (const mm of [h.upper, h.fore, h.joint, h.cuff, h.cap]) mm.visible = false; } }
     // --- for the places: is there a second player, and where ---
     footCtx.coop = peer.on; footCtx.me = g.guest ? 1 : 0;
     footCtx.others = showFoot && g.drop ? (() => { const v = g.drop.place.toLocal(tmp.set(peer.x, 0, peer.z)); return [{ lx: v.x, lz: v.z, floor: peer.floor }]; })() : [];
@@ -208,7 +214,7 @@ export function installCoop(ctx) {
       const out = { t: 's', f: g.onFoot ? 1 : 0, to: foot.torchOn ? 1 : 0, c: foot.carrying ? 1 : 0, fl: foot.floor };
       if (g.onFoot) { out.x = +p.x.toFixed(2); out.z = +p.z.toFixed(2); out.y = +foot.floorY.toFixed(2); out.yw = +foot.yaw.toFixed(3); out.p = +foot.pitch.toFixed(2); }
       if (!g.guest) out.l = { x: +g.x.toFixed(2), z: +g.z.toFixed(2), yaw: +g.yaw.toFixed(4), v: +g.speed.toFixed(2), st: +g.steer.toFixed(2), t: +g.time.toFixed(2), w: lorry.wipersOn ? 1 : 0, h: lorry.highBeams ? 1 : 0, r: g.radio ? 1 : 0,
-        ss: +(g.startS ?? 0).toFixed(1), cs: g.clockShift, fa: +g.fatigue.toFixed(2), dd: g.dropsDone, mi: g.micro > 0 ? 1 : 0, pk: g.speed < 0.3 && (!g.auto || g.auto.parked) ? 1 : 0 };
+        ss: +(g.startS ?? 0).toFixed(1), cs: g.clockShift, fa: +g.fatigue.toFixed(2), dd: g.dropsDone, cu: g.cups, mi: g.micro > 0 ? 1 : 0, pk: g.speed < 0.3 && (!g.auto || g.auto.parked) ? 1 : 0 };
       net.send(out);
     }
   };

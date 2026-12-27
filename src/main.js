@@ -149,7 +149,10 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (g.guest && ['KeyF', 'KeyR', 'KeyH', 'KeyQ', 'KeyC'].includes(e.code)) return;   // (the driver's switches)
+  // The passenger can reach the dash too: the switch is thrown in the driver's cab (and comes
+  // back from there), and the coffee is poured for the driver.
+  if (g.guest && ['KeyF', 'KeyR', 'KeyH', 'KeyC'].includes(e.code)) { if (!g.onFoot && g.net?.live) passCtl(e.code); return; }
+  if (g.guest && e.code === 'KeyQ') return;   // (the driver's own window)
   switch (e.code) {
     case 'KeyF': toggleWipers(); break;
     case 'KeyR': toggleRadio(); break;
@@ -318,6 +321,14 @@ function laneAssist(dt) {
   return { k, steer };
 }
 
+const CTL = { KeyF: () => toggleWipers(), KeyR: () => toggleRadio(), KeyH: () => toggleBeams(), KeyC: () => drinkCoffee() };
+let passT = 0;
+function passCtl(code) {
+  const now = performance.now(); if (now - passT < 500) return; passT = now;
+  if (code === 'KeyC') { if ((g.host?.cu ?? 1) <= 0) { subs.hint('The thermos is empty.'); return; } subs.hint('You pour him a coffee.', 3); }
+  audio.click();
+  g.fire('ctl', code);
+}
 function drinkCoffee() {
   if (g.drink >= 0 || lorry.handsBusy) return;
   if (g.cups <= 0) { subs.hint('The thermos is empty.'); return; }
@@ -374,11 +385,13 @@ raycaster.layers.set(LAYER_MAIN_ONLY);
 raycaster.far = 3.2;
 const centre = new THREE.Vector2(0, 0);
 let looking = null;
+const PASS = { R: 'KeyR', F: 'KeyF', H: 'KeyH', C: 'KeyC' };
 function updateLook() {
   raycaster.setFromCamera(centre, lorry.camera);
   const hits = raycaster.intersectObjects(interactables.map((i) => i.mesh), false);
   looking = hits.length ? interactables.find((i) => i.mesh === hits[0].object) : null;
-  if (g.guest && looking && !looking.shared) looking = null;   // (the passenger keeps their hands off the driver's controls)
+  // (the passenger works the dash through the driver's cab: see passCtl)
+  if (g.guest && looking && !looking.shared) looking = PASS[looking.key] ? { ...looking, label: looking.key === 'C' ? () => 'Pour him a coffee' : looking.label, use: () => passCtl(PASS[looking.key]) } : null;
   const el = $('prompt');
   const awake = g.crashT <= 0 && g.micro <= 0 && !g.fade && !g.transit;
   const focusing = keys.Focus || keys.Space;   // zoomed in on a mirror or sign: keep the view clear
@@ -1280,6 +1293,11 @@ road.update(g.s, g.time);
 places.update(g.s, g.time);
 
 installCoop({ g, lorry, foot, scene, places, audio, subs, footCtx, $, start, landOnFoot, backInCab, fadeThrough, endNight, marker, keys });
+g.onFire('ctl', (code, remote) => {
+  if (!remote || g.guest || g.onFoot) return;
+  if (code === 'KeyC' && g.cups > 0 && g.drink < 0) subs.hint('Your partner pours you a coffee.', 3);
+  CTL[code]?.();
+});
 installNightly({ LANE, START_S, TONIGHT_START: TONIGHT.start, g, scene, lorry, foot, audio, subs, ui, road, places, traffic, rain, pixel, keys, renderer, june, makeWoman, placeOnLane, clockText, endNight, interactables, setFlag: (f) => g.fire('flag', f), $ });
 
 let last = performance.now();
