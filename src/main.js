@@ -12,6 +12,7 @@ import { OnFoot } from './onfoot.js';
 import { NIGHT, TONIGHT, NIGHTS, FLAGS, setFlag, completeNight, goToNight, reached, resetSave } from './night.js';
 import { DONE2, DONE_RAY, SIGN_OFF } from './story2.js';
 import { installNightly } from './nightly.js';
+import { juneBody } from './placekit.js';
 import { installCoop } from './coop.js';
 import { UI } from './ui.js';
 
@@ -51,17 +52,7 @@ const ui = new UI();
 // stands on the verge in the headlights, and (as June proper) only ever in the mirrors.
 function makeWoman(layer, glow = 0x3a3a36, fog = true) {
   const f = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, emissive: glow, fog });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8, emissive: new THREE.Color(glow).multiplyScalar(0.7), fog });
-  const hair = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1, fog });
-  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); f.add(m); return m; };
-  add(new THREE.CylinderGeometry(0.17, 0.32, 1.25, 10), white, 0, 0.66, 0);        // long white dress to the ankles
-  add(new THREE.CylinderGeometry(0.15, 0.17, 0.32, 10), white, 0, 1.42, 0);        // shoulders and chest
-  for (const x of [-0.2, 0.2]) add(new THREE.CapsuleGeometry(0.045, 0.5, 3, 6), skin, x, 1.15, 0);   // arms hanging straight down
-  add(new THREE.SphereGeometry(0.11, 10, 8), skin, 0, 1.68, 0);                     // head
-  add(new THREE.BoxGeometry(0.26, 0.75, 0.1), hair, 0, 1.4, 0.07);                  // hair down the back to the waist
-  add(new THREE.BoxGeometry(0.25, 0.66, 0.05), hair, 0, 1.47, -0.12);               // hair hanging over the face, to the chest: no face to see
-  add(new THREE.SphereGeometry(0.12, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 1.7, 0);   // crown
+  juneBody(f, { glow, fog });
   f.traverse((o) => o.layers.set(layer));
   f.userData.ghost = true;
   f.visible = false;

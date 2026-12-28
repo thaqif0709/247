@@ -185,21 +185,83 @@ export function apparition({ w = 0.9, h = 1.3, hands = 'down', tint = 0xffffff }
 // she shows in the dark at a distance. Returns a THREE.Group, hidden; add it to your `local`.
 //   fig.show() / fig.hide() / fig.vanish() (a flicker, like a bad bulb) / fig.update(dt) each frame
 //   fig.shown, fig.flickering
+// June's body, built into `f` (used by standingFigure and by the figures on the road). A long
+// nightdress, wet and torn at the hem and dark down one side; thin arms that hang a little too
+// far; bare feet; her head bowed and tipped, and her hair in ropes over her face, with not quite
+// enough of a gap to see what is behind it. Returns the head's group.
+let juneDress = null;
+export function juneBody(f, { glow = 0x8a8880, fog = false } = {}) {
+  const rnd = seeded(247);
+  juneDress ??= texture(64, 128, (g, w, h) => {
+    // v runs hem (bottom of the canvas) to shoulders (top).
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#eceae2'); grad.addColorStop(0.55, '#d9d6cc'); grad.addColorStop(0.85, '#a9a69a'); grad.addColorStop(1, '#6f6c62');
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 46; i++) { const x = rnd() * w; g.fillStyle = `rgba(60,62,58,${0.08 + rnd() * 0.16})`; g.fillRect(x, rnd() * h * 0.5, 1 + (rnd() * 2 | 0), h); }   // folds, and the wet running down
+    // What is down her left side, from the hip: dried dark, and spread.
+    for (let i = 0; i < 90; i++) { const a = rnd() * 6.28, r = rnd() * 15; g.fillStyle = `rgba(52,14,10,${0.25 + rnd() * 0.45})`; g.fillRect(14 + Math.cos(a) * r * 0.7, 62 + Math.sin(a) * r * 1.5 + r, 2 + rnd() * 3, 3 + rnd() * 9); }
+    for (let i = 0; i < 7; i++) { g.fillStyle = 'rgba(46,12,9,0.6)'; g.fillRect(8 + rnd() * 14, 70 + rnd() * 10, 1, 20 + rnd() * 38); }
+    for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(40,38,30,${0.2 + rnd() * 0.4})`; g.fillRect(rnd() * w, h - 4 - rnd() * 22, 1 + rnd() * 3, 1 + rnd() * 3); }   // road dirt up from the hem
+    // The hem itself: torn away in teeth (cut out by alphaTest).
+    g.globalCompositeOperation = 'destination-out';
+    for (let x = 0; x < w; x += 2) { const d = 2 + rnd() * 9 + (rnd() < 0.14 ? 12 : 0); g.fillRect(x, h - d, 2, d); }
+    g.globalCompositeOperation = 'source-over';
+  });
+  const em = new THREE.Color(glow);
+  const white = new THREE.MeshStandardMaterial({ map: juneDress, color: 0xf0eee6, roughness: 0.95, emissive: em, emissiveMap: juneDress, alphaTest: 0.5, side: THREE.DoubleSide, fog });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xc4c2b8, roughness: 0.8, emissive: em.clone().multiplyScalar(0.62), fog });
+  // (not quite black: against the night a black head is no head at all)
+  const hair = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.75, emissive: em.clone().multiplyScalar(0.045), fog });
+  const pit = new THREE.MeshBasicMaterial({ color: 0x020203, fog });
+  const add = (geo, mat, x, y, z, parent = f) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+
+  // Bare feet, and thin ankles under the hem.
+  for (const [x, turn] of [[-0.085, 0.22], [0.1, -0.1]]) {
+    const foot = add(new THREE.BoxGeometry(0.075, 0.05, 0.2), skin, x, 0.025, -0.05); foot.rotation.y = turn;
+    add(new THREE.CylinderGeometry(0.028, 0.034, 0.3, 6), skin, x, 0.19, 0);
+  }
+  // The dress: turned on a lathe from the hem up, narrow at the waist and narrower at the shoulders.
+  const prof = [[0.31, 0.07], [0.29, 0.2], [0.25, 0.48], [0.2, 0.8], [0.155, 1.02], [0.14, 1.12], [0.165, 1.28], [0.185, 1.4], [0.15, 1.475], [0.07, 1.5]].map(([r, y]) => new THREE.Vector2(r, y));
+  const dress = add(new THREE.LatheGeometry(prof, 14), white, 0, 0, 0);
+  dress.scale.z = 0.72;                                       // (she is not round: flatter front to back)
+  dress.rotation.z = 0.035;                                   // one shoulder lower than the other
+  // Shoulders, and the collar bones' line.
+  for (const x of [-0.185, 0.185]) add(new THREE.SphereGeometry(0.05, 8, 6), white, x, 1.43 - (x > 0 ? 0.012 : 0), 0);
+  add(new THREE.CylinderGeometry(0.036, 0.046, 0.13, 8), skin, 0.004, 1.52, -0.01);   // her neck
+  // Arms: thin, hanging, a little too long; the hands open, the fingers long.
+  for (const [sx, drop, fwd] of [[-1, 0, 0.05], [1, -0.02, -0.03]]) {
+    const arm = new THREE.Group(); arm.position.set(sx * 0.205, 1.42 + drop, 0); arm.rotation.set(fwd * 2.2, 0, sx * 0.055); f.add(arm);
+    add(new THREE.CapsuleGeometry(0.031, 0.3, 3, 6), skin, 0, -0.19, 0, arm);
+    const fore = new THREE.Group(); fore.position.set(0, -0.385, 0); fore.rotation.x = -0.12 - fwd; arm.add(fore);
+    add(new THREE.CapsuleGeometry(0.025, 0.33, 3, 6), skin, 0, -0.19, 0, fore);
+    add(new THREE.BoxGeometry(0.05, 0.085, 0.022), skin, 0, -0.41, 0, fore);
+    for (let k = 0; k < 4; k++) { const fg = add(new THREE.BoxGeometry(0.009, 0.1 - Math.abs(k - 1.4) * 0.012, 0.011), skin, -0.02 + k * 0.0135, -0.495, -0.004 * k, fore); fg.rotation.x = -0.18 - k * 0.05; fg.rotation.z = (k - 1.5) * 0.05; }
+  }
+  // Her head: bowed, and tipped to one side.
+  const head = new THREE.Group(); head.position.set(0, 1.58, 0); f.add(head);
+  const skull = new THREE.Group(); skull.position.set(0.005, 0.0, -0.015); skull.rotation.set(-0.34, 0, 0.2); head.add(skull);
+  const face = add(new THREE.SphereGeometry(0.105, 12, 10), skin, 0, 0.1, 0, skull); face.scale.set(0.9, 1.12, 0.98);
+  for (const x of [-0.04, 0.042]) add(new THREE.SphereGeometry(0.024, 6, 5), pit, x, 0.118, -0.088, skull);      // where her eyes are
+  const mouth = add(new THREE.SphereGeometry(0.022, 6, 5), pit, 0.004, 0.04, -0.092, skull); mouth.scale.set(0.9, 1.5, 0.6);   // open
+  add(new THREE.SphereGeometry(0.113, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), hair, 0, 0.112, 0.004, skull).scale.set(0.95, 1.1, 1.02);   // the crown
+  // Hair: a sheet down her back to the waist, and ropes of it over her face and shoulders.
+  const back = add(new THREE.CylinderGeometry(0.105, 0.15, 0.74, 9, 1, true, -Math.PI * 0.55, Math.PI * 1.1), hair, 0, -0.2, 0.035, head); back.material.side = THREE.DoubleSide; back.scale.z = 0.7; back.rotation.x = 0.03;
+  for (let i = 0; i < 13; i++) {
+    const a = -Math.PI / 2 + (i / 12 - 0.5) * Math.PI * 1.25;          // around the front of her head
+    const gap = i === 7;                                               // (one place where it parts, a little)
+    const side = Math.abs(i - 6) / 6;                                   // 0 over her face, 1 at her ears
+    const len = gap ? 0.16 : 0.26 + side * 0.3 + rnd() * 0.2, wd = 0.026 + rnd() * 0.02;
+    const st = new THREE.Mesh(new THREE.BoxGeometry(wd, len, 0.016), hair);
+    st.position.set(Math.cos(a) * 0.1, 0.19 - len / 2, Math.sin(a) * 0.105 - 0.012);
+    st.rotation.set((rnd() - 0.5) * 0.08 - 0.05, -a - Math.PI / 2, (rnd() - 0.5) * 0.12);
+    skull.add(st);
+  }
+  return head;
+}
+
 export function standingFigure({ glow = 0x8a8880, scale = 1.2 } = {}) {
   const f = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, emissive: glow, fog: false });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8, emissive: new THREE.Color(glow).multiplyScalar(0.7), fog: false });
-  const hair = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1, fog: false });
-  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); f.add(m); return m; };
-  add(new THREE.CylinderGeometry(0.17, 0.32, 1.25, 10), white, 0, 0.66, 0);
-  add(new THREE.CylinderGeometry(0.15, 0.17, 0.32, 10), white, 0, 1.42, 0);
-  for (const x of [-0.2, 0.2]) add(new THREE.CapsuleGeometry(0.045, 0.5, 3, 6), skin, x, 1.15, 0);
-  const head = new THREE.Group(); head.position.set(0, 1.58, 0); f.add(head);
-  const h = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); head.add(m); };
-  h(new THREE.SphereGeometry(0.11, 10, 8), skin, 0, 0.1, 0);
-  h(new THREE.BoxGeometry(0.26, 0.75, 0.1), hair, 0, -0.18, 0.07);
-  h(new THREE.BoxGeometry(0.25, 0.66, 0.05), hair, 0, -0.11, -0.12);
-  h(new THREE.SphereGeometry(0.12, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 0.12, 0);
+  const head = juneBody(f, { glow, fog: false });
   f.scale.setScalar(scale);
   // Kept in the scene and merely made invisible by scale, so showing her compiles no shader.
   let shown = false, flick = 0, next = 0;
