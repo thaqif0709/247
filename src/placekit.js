@@ -129,16 +129,30 @@ export function apparition({ w = 0.9, h = 1.3, hands = 'down', tint = 0xffffff }
       }
     } else { g.fillRect(3, 24, 3, H - 24); g.fillRect(26, 24, 3, H - 24); }                                                   // arms hanging
   });
-  const headTex = texture(16, 28, (g, W, H) => {
+  // Her head: the same face as the whole figure's. Wet hair in ropes down both sides and over one
+  // eye; the other eye wide; the smile.
+  const headTex = texture(32, 56, (g, W, H) => {
+    const rnd = seeded(91);
     g.clearRect(0, 0, W, H);
     g.fillStyle = '#4a4e56';                                                                             // a rim of wet light along her hair, so it shows against the dark
-    g.beginPath(); g.ellipse(8, 7, 7, 7, 0, 0, Math.PI * 2); g.fill(); g.fillRect(0, 7, 16, 14);
-    for (let x = 0; x < 16; x++) g.fillRect(x, 20, 1, 3 + ((x * 7) % 5) + (x > 2 && x < 13 ? 4 : 0));
-    g.fillStyle = '#121418';                                                                             // the hair itself, hanging over her face and down her chest
-    g.beginPath(); g.ellipse(8, 7, 6, 6, 0, 0, Math.PI * 2); g.fill(); g.fillRect(1, 7, 14, 13);
-    for (let x = 1; x < 15; x++) g.fillRect(x, 19, 1, 2 + ((x * 7) % 5) + (x > 3 && x < 12 ? 4 : 0));
-    g.fillStyle = '#2e3238'; for (const x of [3, 6, 11, 13]) g.fillRect(x, 6, 1, 14);                   // strands
-    g.fillStyle = '#d4cdc0'; g.fillRect(9, 9, 1, 8); g.fillRect(8, 12, 1, 3);                            // where it parts: a strip of skin, nothing more
+    g.beginPath(); g.ellipse(16, 14, 14, 14, 0, 0, Math.PI * 2); g.fill();
+    for (let x = 1; x < 31; x++) g.fillRect(x, 14, 1, 26 + rnd() * 14 + (x > 5 && x < 26 ? 0 : 6));
+    g.fillStyle = '#121418';                                                                             // the hair itself
+    g.beginPath(); g.ellipse(16, 14, 12.5, 12.5, 0, 0, Math.PI * 2); g.fill();
+    for (let x = 3; x < 29; x++) g.fillRect(x, 14, 1, 24 + rnd() * 14 + (x > 6 && x < 25 ? 0 : 6));
+    g.fillStyle = '#2e3238'; for (const x of [4, 6, 9, 24, 26, 28]) g.fillRect(x, 10 + rnd() * 4, 1, 26 + rnd() * 10);   // strands
+    g.fillStyle = '#d6d3c8'; g.beginPath(); g.ellipse(16.5, 18, 7.5, 11, 0, 0, Math.PI * 2); g.fill();   // her face
+    g.fillStyle = '#a9a79c'; g.fillRect(9, 21, 2, 6); g.fillRect(22, 21, 2, 6);                          // hollow cheeks
+    g.fillStyle = '#060606'; g.beginPath(); g.ellipse(13, 16, 3.2, 3, 0, 0, 6.3); g.ellipse(20.5, 16, 3.2, 3, 0, 0, 6.3); g.fill();   // sockets
+    g.fillStyle = '#ffffff'; g.fillRect(12, 15, 3, 3); g.fillRect(19, 15, 3, 3);                         // eyes, out of them
+    g.fillStyle = '#000000'; g.fillRect(13, 16, 1, 1); g.fillRect(20, 15, 1, 1);
+    g.fillStyle = '#8f8d83'; g.fillRect(16, 18, 1, 4);                                                  // nose
+    g.fillStyle = '#3d0706'; g.fillRect(8, 24, 17, 7); g.fillRect(11, 31, 11, 12);                       // no jaw: red, down her throat and chest
+    g.fillStyle = '#0a0101'; g.fillRect(13, 26, 7, 5);
+    g.fillStyle = '#8c1610'; for (const [x, len] of [[9, 4], [12, 9], [15, 14], [18, 7], [21, 11], [23, 3]]) g.fillRect(x, 30, 1, len);
+    g.fillStyle = '#e4e1cf'; for (let x = 11; x <= 21; x += 2) if (x !== 17) g.fillRect(x, 23, 1, 2);       // the upper teeth
+    g.fillRect(14, 29, 1, 2); g.fillRect(19, 31, 1, 2);                                                  // and two, hanging
+    g.fillStyle = '#121418'; g.fillRect(8, 6, 17, 3); for (const [x, len] of [[10, 20], [11, 27], [14, 9], [23, 16], [18, 6]]) g.fillRect(x, 7, 1, len);   // the hairline, and what hangs over her face
   });
   const mat = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.5, color: tint, fog: false });
   const headH = h * 0.55, headW = w * 0.5;
@@ -206,17 +220,25 @@ function paintFace() {
     for (const sx of [-1, 1]) {
       blot(cx + sx * 17, 64, 14, 11, '#000000', 1); blot(cx + sx * 17, 64, 12, 9.5, '#000000', 1);        // the sockets
       blot(cx + sx * 17, 76, 11, 6, '#3a2f38', 0.7);                                                     // under the eyes
-      blot(cx + sx * 27, 88, 8, 15, '#2c2e2c', 0.75);                                                    // hollow cheeks
+      blot(cx + sx * 30, 76, 7, 9, '#2c2e2c', 0.7);                                                    // hollow cheeks
       blot(cx + sx * 5, 72, 3.5, 12, '#55564f', 0.6);                                                    // the sides of the nose
-      g.fillStyle = '#17181a'; g.fillRect(cx + sx * 3.5 - 1, 80, 2.5, 2);                                 // nostrils
+      g.fillStyle = '#17181a'; g.fillRect(cx + sx * 3.5 - 1, 75, 2.5, 2);                                 // nostrils
       g.strokeStyle = '#1a1b1c'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx + sx * 7, 53 + (sx < 0 ? -1 : 1)); g.lineTo(cx + sx * 27, 50 - (sx < 0 ? 3 : 0)); g.stroke();   // brows, up in the middle
     }
-    blot(cx, 83, 9, 2.5, '#4a4a44', 0.6);                                                       // under the nose
-    // The mouth: open, and dark inside; teeth above and below; what has run out of one corner.
-    g.fillStyle = '#5c5550'; g.beginPath(); g.ellipse(cx + 0.5, 97, 23, 12.5, 0, 0, 6.3); g.fill();
-    g.fillStyle = '#050505'; g.beginPath(); g.ellipse(cx + 0.5, 97, 21, 11, 0, 0, 6.3); g.fill();
-    g.fillStyle = '#d2cfbe'; for (let k = -4; k <= 4; k++) { g.fillRect(cx + k * 3.6 - 1.3, 87 + Math.abs(k) * 0.6, 3, 3.5 + (k % 2 ? 0 : 1)); if (Math.abs(k) < 4 && k !== 1) g.fillRect(cx + k * 3.6 - 1.2, 105 - Math.abs(k) * 0.5, 2.8, 2.5); }
-    g.strokeStyle = '#23100e'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx - 19, 101); g.lineTo(cx - 18, 116); g.lineTo(cx - 13, 127); g.stroke();
+    blot(cx, 77.5, 9, 2, '#4a4a44', 0.6);                                                       // under the nose
+    // Her jaw is gone. The upper teeth are still there, in what is left of her lip; under them
+    // everything is torn and wet, with the skin of her cheeks hanging in rags at the sides.
+    g.fillStyle = '#3d0706'; g.fillRect(cx - 50, 85, 100, h - 85);
+    for (let i = 0; i < 70; i++) { g.fillStyle = rnd() < 0.5 ? `rgba(12,2,2,${0.4 + rnd() * 0.5})` : `rgba(140,22,16,${0.3 + rnd() * 0.5})`; g.fillRect(cx - 48 + rnd() * 96, 86 + rnd() * 40, 1 + rnd() * 3, 2 + rnd() * 10); }
+    g.fillStyle = '#080101'; g.beginPath(); g.ellipse(cx, 100, 13, 12, 0, 0, 6.3); g.fill();   // her throat
+    for (let x = cx - 46; x < cx + 46; x += 2) {                                                // the torn edge: skin above, in teeth; longer rags at the cheeks
+      const d = Math.abs(x - cx) / 46, len = (d > 0.5 ? 4 + rnd() * 14 : rnd() * 3);
+      g.fillStyle = d > 0.5 ? '#9a978c' : '#b9b7ac'; g.fillRect(x, 84, 2, len);
+      g.fillStyle = '#6a0f0c'; g.fillRect(x, 84 + len, 2, 1.5);
+    }
+    g.fillStyle = '#5a0c0a'; g.fillRect(cx - 24, 79, 48, 3);                                    // gum
+    g.fillStyle = '#e2dfcc'; for (let k = -5; k <= 5; k++) if (k !== 2 && k !== -4) g.fillRect(cx + k * 4 - 1.5, 80 + Math.abs(k) * 0.3, 3, 5 + (k % 2 ? 0 : 1));   // the upper teeth (two gone)
+    for (let i = 0; i < 12; i++) { g.fillStyle = 'rgba(96,12,10,0.85)'; const x = cx - 30 + rnd() * 60; g.fillRect(x, 70 + rnd() * 10, 1, 6 + rnd() * 10); }   // blood up over her lip and cheeks
     g.strokeStyle = 'rgba(40,44,48,0.55)'; g.lineWidth = 1;                                     // veins, from the eyes and the mouth
     for (let i = 0; i < 9; i++) { let x = cx + (rnd() - 0.5) * 60, y = 40 + rnd() * 60; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (rnd() - 0.5) * 9; y += 2 + rnd() * 6; g.lineTo(x, y); } g.stroke(); }
     // The hairline: ragged, and low on one side.
@@ -254,7 +276,7 @@ function paintHair(thin) {
   });
 }
 let juneDress = null;
-export function juneBody(f, { glow = 0x8a8880, fog = false } = {}) {
+export function juneBody(f, { glow = 0x8a8880, fog = false, seated = false } = {}) {
   const rnd = seeded(247);
   juneDress ??= texture(64, 128, (g, w, h) => {
     // v runs hem (bottom of the canvas) to shoulders (top).
@@ -266,6 +288,10 @@ export function juneBody(f, { glow = 0x8a8880, fog = false } = {}) {
     for (let i = 0; i < 90; i++) { const a = rnd() * 6.28, r = rnd() * 15; g.fillStyle = `rgba(52,14,10,${0.25 + rnd() * 0.45})`; g.fillRect(14 + Math.cos(a) * r * 0.7, 62 + Math.sin(a) * r * 1.5 + r, 2 + rnd() * 3, 3 + rnd() * 9); }
     for (let i = 0; i < 7; i++) { g.fillStyle = 'rgba(46,12,9,0.6)'; g.fillRect(8 + rnd() * 14, 70 + rnd() * 10, 1, 20 + rnd() * 38); }
     for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(40,38,30,${0.2 + rnd() * 0.4})`; g.fillRect(rnd() * w, h - 4 - rnd() * 22, 1 + rnd() * 3, 1 + rnd() * 3); }   // road dirt up from the hem
+    // Down her front, from where her jaw was (the front of her is the middle of the canvas):
+    // soaked at the collar, and run from there to her knees.
+    for (let i = 0; i < 220; i++) { const y = rnd() * rnd() * 62, sp = 13 - y * 0.16; g.fillStyle = `rgba(${70 + rnd() * 40 | 0},10,8,${0.5 + rnd() * 0.45})`; g.fillRect(32 + (rnd() - 0.5) * 2 * sp, y, 1 + rnd() * 3, 2 + rnd() * 7); }
+    for (let i = 0; i < 11; i++) { g.fillStyle = `rgba(84,11,9,${0.6 + rnd() * 0.3})`; g.fillRect(24 + rnd() * 16, 8 + rnd() * 20, 1 + (rnd() < 0.3 ? 1 : 0), 26 + rnd() * 58); }
     // The hem itself: torn away in teeth (cut out by alphaTest).
     g.globalCompositeOperation = 'destination-out';
     for (let x = 0; x < w; x += 2) { const d = 2 + rnd() * 9 + (rnd() < 0.14 ? 12 : 0); g.fillRect(x, h - d, 2, d); }
@@ -286,7 +312,7 @@ export function juneBody(f, { glow = 0x8a8880, fog = false } = {}) {
   const HU = 0.224, Y = (heads) => 1.68 - heads * HU;
   const SH = Y(1.34), WAIST = Y(3), CROTCH = Y(4), KNEE = Y(5.6), CHIN = Y(1);
   // Legs, as much as shows below the hem: shins, ankles, and feet a head long.
-  for (const [x, turn] of [[-0.075, 0.2], [0.085, -0.08]]) {
+  for (const [x, turn] of seated ? [] : [[-0.075, 0.2], [0.085, -0.08]]) {
     add(new THREE.CylinderGeometry(0.036, 0.027, 0.3, 7), skin, x, 0.23, 0.01);                              // shin to ankle
     const foot = add(new THREE.BoxGeometry(0.078, 0.045, HU), skin, x, 0.03, -0.055); foot.rotation.y = turn;
     add(new THREE.BoxGeometry(0.07, 0.07, 0.07), skin, x, 0.055, 0.03).rotation.y = turn;                    // the heel
@@ -294,17 +320,24 @@ export function juneBody(f, { glow = 0x8a8880, fog = false } = {}) {
   // The nightdress, over the body under it: off the shoulders, in at the waist, round the hips,
   // and then hanging straight to mid-shin. (Half-widths; she is about 0.62 as deep as she is wide.)
   const prof = [[0.2, 0.2], [0.19, 0.3], [0.178, KNEE], [0.172, CROTCH - 0.06], [0.17, CROTCH + 0.07], [0.135, WAIST - 0.03], [0.118, WAIST + 0.05], [0.14, Y(2.25)], [0.152, Y(2)], [0.15, Y(1.75)], [0.128, SH - 0.02], [0.075, SH + 0.035], [0.046, SH + 0.05]].map(([r, y]) => new THREE.Vector2(r, y));
-  const dress = add(new THREE.LatheGeometry(prof, 16), white, 0, 0, 0);
+  const plain = new THREE.MeshStandardMaterial({ color: 0xdedbd1, roughness: 0.95, emissive: em, fog });
+  const dress = add(new THREE.LatheGeometry(seated ? prof.filter((v) => v.y > CROTCH - 0.065) : prof, 16), seated ? plain : white, 0, 0, 0);
+  if (seated) {                                               // sitting: her lap, and the dress falling from her knees
+    add(new THREE.BoxGeometry(0.33, 0.15, 0.5), plain, 0, CROTCH + 0.02, -0.24);
+    add(new THREE.CylinderGeometry(0.15, 0.19, 0.5, 8), plain, 0, CROTCH - 0.27, -0.46);
+    for (const x of [-0.08, 0.08]) add(new THREE.BoxGeometry(0.07, 0.045, HU), skin, x, CROTCH - 0.52, -0.52);
+  }
   dress.scale.z = 0.62;
   dress.rotation.z = 0.03;                                    // she stands a little crooked
   add(new THREE.CylinderGeometry(0.04, 0.047, CHIN + 0.03 - SH, 8), skin, 0.003, (CHIN + 0.03 + SH) / 2 + 0.02, 0.012);   // neck: half the width of the head
   // Arms, bare from the shoulder: elbow at the waist, wrist at the crotch, fingertips at mid-thigh.
   const UP = SH - 0.03 - WAIST, FORE = WAIST - CROTCH + 0.01, HAND = HU * 0.76;
+  const arms = [];
   for (const [sx, drop, fwd] of [[-1, 0, 0.045], [1, -0.014, -0.02]]) {
     add(new THREE.SphereGeometry(0.047, 9, 7), skin, sx * 0.158, SH - 0.035 + drop, 0.005).scale.set(0.95, 1.05, 0.95);   // the point of the shoulder
-    const arm = new THREE.Group(); arm.position.set(sx * 0.172, SH - 0.03 + drop, 0.005); arm.rotation.set(fwd * 2, 0, sx * 0.07); f.add(arm);
+    const arm = new THREE.Group(); arm.position.set(sx * 0.172, SH - 0.03 + drop, 0.005); arm.rotation.set(fwd * 2 + (seated ? 0.42 : 0), 0, sx * 0.07); f.add(arm); arm.userData.base = arm.rotation.clone(); arms.push(arm);
     add(new THREE.CylinderGeometry(0.036, 0.028, UP, 7), skin, 0, -UP / 2, 0, arm);
-    const fore = new THREE.Group(); fore.position.set(0, -UP, 0); fore.rotation.set(-0.1 - fwd, 0, -sx * 0.04); arm.add(fore);
+    const fore = new THREE.Group(); fore.position.set(0, -UP, 0); fore.rotation.set(-0.1 - fwd + (seated ? 0.75 : 0), 0, -sx * 0.04 * (seated ? -4 : 1)); arm.add(fore);
     add(new THREE.SphereGeometry(0.029, 7, 6), skin, 0, 0, 0, fore);                                         // elbow
     add(new THREE.CylinderGeometry(0.028, 0.019, FORE, 7), skin, 0, -FORE / 2, 0, fore);
     // The hand: palm, a thumb, four fingers a little curled.
@@ -323,11 +356,15 @@ export function juneBody(f, { glow = 0x8a8880, fog = false } = {}) {
   juneFace ??= paintFace(); juneEye ??= paintEye(); juneHair ??= [paintHair(false), paintHair(true)];
   const faceM = new THREE.MeshStandardMaterial({ map: juneFace, roughness: 0.85, emissive: em.clone().multiplyScalar(0.9), emissiveMap: juneFace, fog });   // (her face has to show without a light on it)
   const lidM = new THREE.MeshStandardMaterial({ color: 0x77766e, roughness: 0.9, emissive: em.clone().multiplyScalar(0.3), fog });
-  const eyeM = new THREE.MeshStandardMaterial({ map: juneEye, roughness: 0.3, emissive: 0xd8d8cc, emissiveMap: juneEye, fog });        // (her eyes show in the dark)
+  const eyeM = new THREE.MeshStandardMaterial({ map: juneEye, roughness: 0.3, emissive: new THREE.Color(0xd8d8cc).multiplyScalar(Math.min(1, em.r / 0.25)), emissiveMap: juneEye, fog });        // (her eyes show in the dark)
   const hg = new THREE.SphereGeometry(1, 20, 16), hp = hg.attributes.position;
   for (let k = 0; k < hp.count; k++) {
     let x = hp.getX(k) * HW, y = hp.getY(k) * RY, z = hp.getZ(k) * RZ;
-    if (y < 0) { const t = -y / RY; x *= 1 - 0.3 * Math.pow(t, 1.3); z *= 1 - 0.14 * t; y *= 1.12; }   // narrowing to the chin; the jaw dropped
+    if (y < 0) {                                                // narrowing below the cheeks; and from the upper lip down, no jaw: a stump
+      const t = -y / RY, k = Math.max(0, (t - 0.5) / 0.5);
+      x *= (1 - 0.3 * Math.pow(t, 1.3)) * (1 - 0.5 * k); z = z * (1 - 0.14 * t) * (1 - 0.55 * k) + 0.012 * k;
+      if (k > 0) y = -RY * (0.5 + 0.3 * k);
+    }
     hp.setXYZ(k, x, y, z);
   }
   hg.computeVertexNormals();
@@ -339,6 +376,17 @@ export function juneBody(f, { glow = 0x8a8880, fog = false } = {}) {
     const lid = add(new THREE.SphereGeometry(r * 1.1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.36), lidM, sx * EW, EYE + 0.002, -0.081, skull); lid.rotation.x = 0.42;   // the upper lid, pulled right back
   }
   const nose = add(new THREE.CylinderGeometry(0.004, 0.0105, 0.05, 5), faceM.clone(), 0, EYE - 0.03, -RZ - 0.002, skull); nose.material.map = nose.material.emissiveMap = null; nose.material.color.set(0xc9c7bc); nose.rotation.x = 0.3;
+  // What hangs where her jaw was: her tongue, and a few teeth on threads of it. And all of it
+  // down her neck and the front of her dress.
+  const blood = new THREE.MeshStandardMaterial({ color: 0x520a08, roughness: 0.75, emissive: new THREE.Color(0x300504).multiplyScalar(Math.min(1, em.r / 0.3)), fog });
+  const tooth = new THREE.MeshStandardMaterial({ color: 0xe6e3d0, roughness: 0.4, emissive: new THREE.Color(0xa8a696).multiplyScalar(Math.min(1, em.r / 0.3)), fog });
+  const MY = EYE - RY * 0.5;                                                                    // the line it was torn along
+  const tongue = add(new THREE.CapsuleGeometry(0.012, 0.055, 3, 6), blood, 0.006, MY - 0.05, -0.045, skull); tongue.rotation.set(0.25, 0, -0.12); tongue.scale.z = 0.6;
+  for (const [x, len, z] of [[-0.03, 0.035, -0.058], [-0.012, 0.075, -0.066], [0.024, 0.05, -0.062], [0.037, 0.022, -0.05]]) {
+    add(new THREE.BoxGeometry(0.003, len, 0.003), blood, x, MY - len / 2, z, skull);
+    add(new THREE.BoxGeometry(0.008, 0.012, 0.007), tooth, x, MY - len - 0.005, z, skull).rotation.z = (x * 40) % 0.6;
+  }
+  add(new THREE.CylinderGeometry(0.043, 0.05, CHIN + 0.05 - SH, 8, 1, true, Math.PI * 0.55, Math.PI * 0.9), blood, 0.003, (CHIN + 0.05 + SH) / 2 + 0.02, 0.012);   // down her throat
   // Hair: a sheet of it from the crown down her back and sides to the waist, uneven; a thinner,
   // wilder layer over that; and some of it hanging over one side of her face.
   const hairM = juneHair.map((t) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, emissive: em.clone().multiplyScalar(0.09), emissiveMap: t, alphaTest: 0.5, side: THREE.DoubleSide, fog }));
@@ -353,6 +401,7 @@ export function juneBody(f, { glow = 0x8a8880, fog = false } = {}) {
   sheet(hairM[1], -Math.PI * 0.74, Math.PI * 1.48, 1.07, -0.58, 0.45);
   sheet(hairM[1], Math.PI * 0.68, Math.PI * 0.29, 1.12, -0.26, 0.2);      // over her face, on one side
   sheet(hairM[1], -Math.PI * 0.86, Math.PI * 0.14, 1.1, -0.2, 0.2);       // and a little on the other
+  f.userData.june = { head, arms, dress };
   return head;
 }
 

@@ -2,6 +2,7 @@
 // and the passenger she becomes, a call that can be answered, a road that repeats itself, the
 // thing Ray remembers, and the three ways it ends. Everything hangs off the game state `g`
 // (the beats in story2.js call these by name) and is advanced once a frame by g.nightly(dt).
+import { juneBody } from './placekit.js';
 import * as THREE from 'three';
 import { roadPoint, roadYaw, roadOpts, addClearZone, START_KM, KM } from './road.js';
 import { LAYER_MAIN_ONLY } from './lorry.js';
@@ -53,18 +54,8 @@ export function installNightly(ctx) {
   // A woman sitting very still, hands in her lap, hair over her face. Seen only from the cab.
   const passenger = (() => {
     const f = new THREE.Group();
-    const white = new THREE.MeshStandardMaterial({ color: 0xd9d6cc, roughness: 0.9, emissive: 0x2c2c28 });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xbfbab0, roughness: 0.8, emissive: 0x24221f });
-    const hair = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1 });
-    const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; f.add(m); return m; };
-    add(new THREE.CylinderGeometry(0.15, 0.19, 0.52, 10), white, 0, 0.3, 0);            // body, sitting
-    add(new THREE.BoxGeometry(0.36, 0.16, 0.5), white, 0, 0.03, -0.24);                 // lap and knees
-    add(new THREE.CylinderGeometry(0.16, 0.2, 0.5, 8), white, 0, -0.26, -0.46);         // the dress falling from her knees
-    for (const x of [-0.17, 0.17]) add(new THREE.CapsuleGeometry(0.04, 0.3, 3, 6), skin, x, 0.26, -0.1, 0.5);   // arms, down to her lap
-    add(new THREE.SphereGeometry(0.105, 10, 8), skin, 0, 0.7, 0);
-    add(new THREE.BoxGeometry(0.25, 0.6, 0.09), hair, 0, 0.47, 0.08);
-    add(new THREE.BoxGeometry(0.24, 0.5, 0.05), hair, 0, 0.52, -0.11);                  // over the face
-    add(new THREE.SphereGeometry(0.115, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 0.72, 0);
+    const body = new THREE.Group(); body.position.y = -0.874; f.add(body);   // (her head where it was; she sits on the seat)
+    juneBody(body, { glow: 0x2c2c28, fog: true, seated: true });
     f.position.set(-0.55, 1.72, 0.12);
     f.traverse((o) => o.layers.set(LAYER_MAIN_ONLY));
     f.visible = false;
@@ -84,26 +75,16 @@ export function installNightly(ctx) {
   const hiker = (() => {
     const f = new THREE.Group();
     const glow = 0x9a988f;
-    const white = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.9, emissive: glow, fog: false });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.8, emissive: new THREE.Color(glow).multiplyScalar(0.7), fog: false });
-    const hair = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1, fog: false });
     const blood = new THREE.MeshStandardMaterial({ color: 0x5a0a08, roughness: 0.6, emissive: 0x2a0403, fog: false });
-    const part = (geo, mat, x, y, z, parent = f) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
-    const skirt = part(new THREE.CylinderGeometry(0.17, 0.32, 1.25, 10), white, 0, 0.66, 0);
-    const upper = new THREE.Group(); upper.position.y = 1.26; f.add(upper);
-    part(new THREE.CylinderGeometry(0.15, 0.17, 0.32, 10), white, 0, 0.16, 0, upper);
-    const arm = (x) => { const p = new THREE.Group(); p.position.set(x, 0.28, 0); upper.add(p); part(new THREE.CapsuleGeometry(0.045, 0.5, 3, 6), skin, 0, -0.29, 0, p); return p; };
-    const armL = arm(-0.2), armR = arm(0.2);
-    const head = new THREE.Group(); head.position.y = 0.42; upper.add(head);
-    part(new THREE.SphereGeometry(0.11, 10, 8), skin, 0, 0, 0, head);
-    part(new THREE.BoxGeometry(0.26, 0.75, 0.1), hair, 0, -0.28, 0.07, head);
-    part(new THREE.BoxGeometry(0.25, 0.66, 0.05), hair, 0, -0.21, -0.12, head);
-    part(new THREE.SphereGeometry(0.12, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 0.02, 0, head);
+    const part = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+    const upper = new THREE.Group(); f.add(upper);              // the whole of her, to lean
+    const head = juneBody(upper, { glow, fog: false });
+    const { arms: [armL, armR], dress: skirt } = upper.userData.june;
     // What the road did to her, shown a little more each time he drives past.
-    const scrape = part(new THREE.BoxGeometry(0.02, 0.2, 0.16), blood, 0.105, -0.02, -0.03, head);
-    const stain1 = part(new THREE.BoxGeometry(0.2, 0.5, 0.02), blood, 0.05, 0.5, -0.2, f);
-    const stain2 = part(new THREE.BoxGeometry(0.12, 0.7, 0.02), blood, -0.08, 0.75, -0.23, f);
-    const stain3 = part(new THREE.BoxGeometry(0.3, 0.3, 0.02), blood, 0, 1.35, -0.17, f);
+    const scrape = part(new THREE.BoxGeometry(0.015, 0.17, 0.13), blood, 0.074, 0.115, -0.03, head);
+    const stain1 = part(new THREE.BoxGeometry(0.17, 0.45, 0.015), blood, 0.04, 0.5, -0.122, upper);
+    const stain2 = part(new THREE.BoxGeometry(0.1, 0.6, 0.015), blood, -0.07, 0.75, -0.112, upper);
+    const stain3 = part(new THREE.BoxGeometry(0.2, 0.22, 0.015), blood, 0, 1.2, -0.097, upper);
     const haze = new THREE.Sprite(new THREE.SpriteMaterial({ map: (() => {
       const c = document.createElement('canvas'); c.width = c.height = 32;
       const x = c.getContext('2d'), grd = x.createRadialGradient(16, 16, 0, 16, 16, 16);
@@ -118,11 +99,11 @@ export function installNightly(ctx) {
     scene.add(f);
     const pose = (n) => {
       scrape.visible = n >= 2; stain1.visible = n >= 2; stain2.visible = n >= 3; stain3.visible = n >= 3;
-      armL.rotation.set(0, 0, 0); armR.rotation.set(0, 0, 0); upper.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0); skirt.rotation.set(0, 0, 0); skirt.position.set(0, 0.66, 0); f.position.y = 0;
+      armL.rotation.copy(armL.userData.base); armR.rotation.copy(armR.userData.base); upper.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0); skirt.rotation.set(0, 0, 0.03); skirt.position.set(0, 0, 0); f.position.y = 0;
       if (n === 1) armL.rotation.z = -1.35;                                       // thumb out, towards the road
-      if (n === 2) { armL.rotation.z = -0.8; upper.rotation.z = 0.12; f.rotation.z = 0; }   // limping, holding it out still
-      if (n === 3) { armR.rotation.set(0.5, 0, 1.0); upper.rotation.z = -0.1; head.rotation.z = 0.2; }   // one arm hanging wrong
-      if (n === 4) { skirt.rotation.z = 0.2; skirt.position.x = 0.07; upper.rotation.z = -0.16; head.rotation.z = 0.55; armR.rotation.set(0.4, 0, 0.9); f.position.y = -0.1; }
+      if (n === 2) { armL.rotation.z = -0.8; upper.rotation.z = 0.07; f.rotation.z = 0; }   // limping, holding it out still
+      if (n === 3) { armR.rotation.set(0.5, 0, 1.0); upper.rotation.z = -0.06; head.rotation.z = 0.2; }   // one arm hanging wrong
+      if (n === 4) { skirt.rotation.z = 0.1; skirt.position.x = 0.04; upper.rotation.z = -0.1; head.rotation.z = 0.55; armR.rotation.set(0.4, 0, 0.9); f.position.y = -0.1; }
     };
     return { fig: f, head, pose };
   })();
