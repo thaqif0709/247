@@ -215,46 +215,85 @@ export function juneBody(f, { glow = 0x8a8880, fog = false } = {}) {
   const pit = new THREE.MeshBasicMaterial({ color: 0x020203, fog });
   const add = (geo, mat, x, y, z, parent = f) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
 
-  // Bare feet, and thin ankles under the hem.
-  for (const [x, turn] of [[-0.085, 0.22], [0.1, -0.1]]) {
-    const foot = add(new THREE.BoxGeometry(0.075, 0.05, 0.2), skin, x, 0.025, -0.05); foot.rotation.y = turn;
-    add(new THREE.CylinderGeometry(0.028, 0.034, 0.3, 6), skin, x, 0.19, 0);
+  // Proportions: a slight woman of nineteen, 1.68 m, seven and a half heads tall (the figure-drawing
+  // canon). One head, crown to chin, is HU. Measured down from the crown: chin 1, shoulders 1 1/3,
+  // bust 2, waist and elbows 3, crotch and wrists 4, fingertips at mid-thigh, knees about 5.6.
+  // Across: shoulders 1.6 heads, waist 1, hips 1.5; the head two-thirds as wide as it is tall.
+  const HU = 0.224, Y = (heads) => 1.68 - heads * HU;
+  const SH = Y(1.34), WAIST = Y(3), CROTCH = Y(4), KNEE = Y(5.6), CHIN = Y(1);
+  // Legs, as much as shows below the hem: shins, ankles, and feet a head long.
+  for (const [x, turn] of [[-0.075, 0.2], [0.085, -0.08]]) {
+    add(new THREE.CylinderGeometry(0.036, 0.027, 0.3, 7), skin, x, 0.23, 0.01);                              // shin to ankle
+    const foot = add(new THREE.BoxGeometry(0.078, 0.045, HU), skin, x, 0.03, -0.055); foot.rotation.y = turn;
+    add(new THREE.BoxGeometry(0.07, 0.07, 0.07), skin, x, 0.055, 0.03).rotation.y = turn;                    // the heel
   }
-  // The dress: turned on a lathe from the hem up, narrow at the waist and narrower at the shoulders.
-  const prof = [[0.31, 0.07], [0.29, 0.2], [0.25, 0.48], [0.2, 0.8], [0.155, 1.02], [0.14, 1.12], [0.165, 1.28], [0.185, 1.4], [0.15, 1.475], [0.07, 1.5]].map(([r, y]) => new THREE.Vector2(r, y));
-  const dress = add(new THREE.LatheGeometry(prof, 14), white, 0, 0, 0);
-  dress.scale.z = 0.72;                                       // (she is not round: flatter front to back)
-  dress.rotation.z = 0.035;                                   // one shoulder lower than the other
-  // Shoulders, and the collar bones' line.
-  for (const x of [-0.185, 0.185]) add(new THREE.SphereGeometry(0.05, 8, 6), white, x, 1.43 - (x > 0 ? 0.012 : 0), 0);
-  add(new THREE.CylinderGeometry(0.036, 0.046, 0.13, 8), skin, 0.004, 1.52, -0.01);   // her neck
-  // Arms: thin, hanging, a little too long; the hands open, the fingers long.
-  for (const [sx, drop, fwd] of [[-1, 0, 0.05], [1, -0.02, -0.03]]) {
-    const arm = new THREE.Group(); arm.position.set(sx * 0.205, 1.42 + drop, 0); arm.rotation.set(fwd * 2.2, 0, sx * 0.055); f.add(arm);
-    add(new THREE.CapsuleGeometry(0.031, 0.3, 3, 6), skin, 0, -0.19, 0, arm);
-    const fore = new THREE.Group(); fore.position.set(0, -0.385, 0); fore.rotation.x = -0.12 - fwd; arm.add(fore);
-    add(new THREE.CapsuleGeometry(0.025, 0.33, 3, 6), skin, 0, -0.19, 0, fore);
-    add(new THREE.BoxGeometry(0.05, 0.085, 0.022), skin, 0, -0.41, 0, fore);
-    for (let k = 0; k < 4; k++) { const fg = add(new THREE.BoxGeometry(0.009, 0.1 - Math.abs(k - 1.4) * 0.012, 0.011), skin, -0.02 + k * 0.0135, -0.495, -0.004 * k, fore); fg.rotation.x = -0.18 - k * 0.05; fg.rotation.z = (k - 1.5) * 0.05; }
+  // The nightdress, over the body under it: off the shoulders, in at the waist, round the hips,
+  // and then hanging straight to mid-shin. (Half-widths; she is about 0.62 as deep as she is wide.)
+  const prof = [[0.2, 0.2], [0.19, 0.3], [0.178, KNEE], [0.172, CROTCH - 0.06], [0.17, CROTCH + 0.07], [0.135, WAIST - 0.03], [0.118, WAIST + 0.05], [0.14, Y(2.25)], [0.152, Y(2)], [0.15, Y(1.75)], [0.128, SH - 0.02], [0.075, SH + 0.035], [0.046, SH + 0.05]].map(([r, y]) => new THREE.Vector2(r, y));
+  const dress = add(new THREE.LatheGeometry(prof, 16), white, 0, 0, 0);
+  dress.scale.z = 0.62;
+  dress.rotation.z = 0.03;                                    // she stands a little crooked
+  add(new THREE.CylinderGeometry(0.04, 0.047, CHIN + 0.03 - SH, 8), skin, 0.003, (CHIN + 0.03 + SH) / 2 + 0.02, 0.012);   // neck: half the width of the head
+  // Arms, bare from the shoulder: elbow at the waist, wrist at the crotch, fingertips at mid-thigh.
+  const UP = SH - 0.03 - WAIST, FORE = WAIST - CROTCH + 0.01, HAND = HU * 0.76;
+  for (const [sx, drop, fwd] of [[-1, 0, 0.045], [1, -0.014, -0.02]]) {
+    add(new THREE.SphereGeometry(0.047, 9, 7), skin, sx * 0.158, SH - 0.035 + drop, 0.005).scale.set(0.95, 1.05, 0.95);   // the point of the shoulder
+    const arm = new THREE.Group(); arm.position.set(sx * 0.172, SH - 0.03 + drop, 0.005); arm.rotation.set(fwd * 2, 0, sx * 0.07); f.add(arm);
+    add(new THREE.CylinderGeometry(0.036, 0.028, UP, 7), skin, 0, -UP / 2, 0, arm);
+    const fore = new THREE.Group(); fore.position.set(0, -UP, 0); fore.rotation.set(-0.1 - fwd, 0, -sx * 0.04); arm.add(fore);
+    add(new THREE.SphereGeometry(0.029, 7, 6), skin, 0, 0, 0, fore);                                         // elbow
+    add(new THREE.CylinderGeometry(0.028, 0.019, FORE, 7), skin, 0, -FORE / 2, 0, fore);
+    // The hand: palm, a thumb, four fingers a little curled.
+    const hand = new THREE.Group(); hand.position.set(0, -FORE, 0); hand.rotation.set(-0.12, sx * 0.5, 0); fore.add(hand);
+    add(new THREE.BoxGeometry(0.058, HAND * 0.5, 0.02), skin, 0, -HAND * 0.25, 0, hand);
+    add(new THREE.BoxGeometry(0.014, 0.055, 0.014), skin, -sx * 0.036, -HAND * 0.22, -0.006, hand).rotation.z = -sx * 0.45;
+    for (let k = 0; k < 4; k++) { const L = HAND * (0.46 - Math.abs(k - 1.3) * 0.05); const fg = new THREE.Mesh(new THREE.BoxGeometry(0.0115, L, 0.012), skin); fg.geometry.translate(0, -L / 2, 0); fg.position.set(-0.0225 + k * 0.015, -HAND * 0.5, 0); fg.rotation.set(-0.25 - k * 0.06, 0, (k - 1.5) * 0.04); hand.add(fg); }
   }
-  // Her head: bowed, and tipped to one side.
-  const head = new THREE.Group(); head.position.set(0, 1.58, 0); f.add(head);
-  const skull = new THREE.Group(); skull.position.set(0.005, 0.0, -0.015); skull.rotation.set(-0.34, 0, 0.2); head.add(skull);
-  const face = add(new THREE.SphereGeometry(0.105, 12, 10), skin, 0, 0.1, 0, skull); face.scale.set(0.9, 1.12, 0.98);
-  for (const x of [-0.04, 0.042]) add(new THREE.SphereGeometry(0.024, 6, 5), pit, x, 0.118, -0.088, skull);      // where her eyes are
-  const mouth = add(new THREE.SphereGeometry(0.022, 6, 5), pit, 0.004, 0.04, -0.092, skull); mouth.scale.set(0.9, 1.5, 0.6);   // open
-  add(new THREE.SphereGeometry(0.113, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), hair, 0, 0.112, 0.004, skull).scale.set(0.95, 1.1, 1.02);   // the crown
-  // Hair: a sheet down her back to the waist, and ropes of it over her face and shoulders.
-  const back = add(new THREE.CylinderGeometry(0.105, 0.15, 0.74, 9, 1, true, -Math.PI * 0.55, Math.PI * 1.1), hair, 0, -0.2, 0.035, head); back.material.side = THREE.DoubleSide; back.scale.z = 0.7; back.rotation.x = 0.03;
-  for (let i = 0; i < 13; i++) {
-    const a = -Math.PI / 2 + (i / 12 - 0.5) * Math.PI * 1.25;          // around the front of her head
-    const gap = i === 7;                                               // (one place where it parts, a little)
-    const side = Math.abs(i - 6) / 6;                                   // 0 over her face, 1 at her ears
-    const len = gap ? 0.16 : 0.26 + side * 0.3 + rnd() * 0.2, wd = 0.026 + rnd() * 0.02;
-    const st = new THREE.Mesh(new THREE.BoxGeometry(wd, len, 0.016), hair);
-    st.position.set(Math.cos(a) * 0.1, 0.19 - len / 2, Math.sin(a) * 0.105 - 0.012);
-    st.rotation.set((rnd() - 0.5) * 0.08 - 0.05, -a - Math.PI / 2, (rnd() - 0.5) * 0.12);
+  // Her head. The group sits at the chin; everything in it is measured up from there. Eyes on
+  // the halfway line, the face five eye-widths across, the nose's base halfway from eyes to chin,
+  // the mouth a third of the way below that. Then what is wrong with it: the eyes too far out of
+  // their sockets and showing white all round, the jaw hanging.
+  const head = new THREE.Group(); head.position.set(0.004, CHIN, 0.005); f.add(head);
+  const skull = new THREE.Group(); skull.rotation.set(-0.12, 0, 0.21); head.add(skull);      // tipped to one side, a little bowed
+  const pale = new THREE.MeshStandardMaterial({ color: 0xd6d4ca, roughness: 0.8, emissive: em.clone().multiplyScalar(0.9), fog });   // (her face has to show without a light on it)
+  const grey = new THREE.MeshStandardMaterial({ color: 0x6a6c68, roughness: 0.9, emissive: em.clone().multiplyScalar(0.2), fog });    // the hollows of it
+  const eyeW = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, emissive: new THREE.Color(0xd8d8cc), fog });         // (her eyes show in the dark)
+  const HW = HU * 0.68 / 2, EYE = HU * 0.5, EW = HW * 2 / 5, FZ = -0.082;                    // half-width; the eye line; one eye-width; the plane of the face
+  add(new THREE.SphereGeometry(0.1, 14, 12), pale, 0, HU - 0.1, 0.012, skull).scale.set(HW / 0.1, 1, 0.97);                           // the cranium
+  add(new THREE.SphereGeometry(0.07, 12, 10), pale, 0, 0.072, -0.02, skull).scale.set(0.86, 1.05, 0.92);                              // cheeks and upper jaw
+  const jaw = add(new THREE.SphereGeometry(0.05, 10, 8), pale, 0, 0.022, -0.03, skull); jaw.scale.set(0.84, 0.82, 0.92);              // the jaw, dropped
+  for (const sx of [-1, 1]) {
+    add(new THREE.SphereGeometry(EW * 0.78, 8, 6), pit, sx * EW, EYE, FZ + 0.012, skull).scale.set(1.15, 1.1, 0.7);                   // the socket
+    add(new THREE.BoxGeometry(EW * 1.5, 0.009, 0.02), pale, sx * EW, EYE + EW * 0.82, FZ + 0.003, skull).rotation.z = sx * 0.14;       // the brow's ridge over it
+    add(new THREE.SphereGeometry(0.022, 8, 6), grey, sx * HW * 0.66, EYE - 0.052, FZ + 0.022, skull).scale.set(0.6, 1.5, 0.45);        // a sunken cheek
+    const r = EW * (sx < 0 ? 0.62 : 0.56);
+    const eye = add(new THREE.SphereGeometry(r, 10, 8), eyeW, sx * EW, EYE + (sx < 0 ? 0.002 : 0), FZ - 0.006, skull);                 // the eye: out of its socket
+    add(new THREE.SphereGeometry(r * 0.3, 6, 5), pit, sx < 0 ? r * 0.14 : -r * 0.2, sx < 0 ? -r * 0.08 : r * 0.14, -r * 0.92, eye);     // pin pupils, not quite together
+  }
+  const NOSE = EYE / 2;                                                                       // its base
+  const nose = add(new THREE.BoxGeometry(0.02, EYE - NOSE, 0.022), pale, 0, (EYE + NOSE) / 2 - 0.004, FZ - 0.012, skull); nose.rotation.x = 0.22;
+  for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.0055, 5, 4), pit, sx * 0.007, NOSE + 0.003, FZ - 0.021, skull);
+  const MOUTH = NOSE * 0.6;
+  const mouth = add(new THREE.SphereGeometry(0.026, 10, 8), pit, 0.002, MOUTH - 0.008, FZ + 0.006, skull); mouth.scale.set(EW * 0.95 / 0.026, 1.25, 0.55);   // open: as wide as from pupil to pupil
+  for (let k = 0; k < 6; k++) add(new THREE.BoxGeometry(0.0062, 0.009 + (k % 2) * 0.004, 0.005), eyeW, -0.0185 + k * 0.0074, MOUTH + 0.014, FZ - 0.006, skull);   // upper teeth
+  add(new THREE.SphereGeometry(0.104, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, 0, HU - 0.097, 0.02, skull).scale.set(HW / 0.1 + 0.03, 1.02, 1);   // the crown
+  // Hair: wet, matted, and all over the place. Ropes of it down her back and sides to the waist;
+  // a few thin ones across her face; bits standing off the crown.
+  const strand = (a, len, wd, out = 0, lean = 0) => {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(wd, len, 0.01 + rnd() * 0.012), hair);
+    const r = 0.086 + rnd() * 0.012;
+    st.geometry.translate(0, -len / 2, 0);                               // (hangs from its top end)
+    st.position.set(Math.cos(a) * r * (HW / 0.1 + 0.08), HU - 0.035 - rnd() * 0.035, Math.sin(a) * r + 0.012);
+    st.rotation.set(0, -a - Math.PI / 2, 0);
+    st.rotateX(-out - rnd() * 0.07); st.rotateZ(lean + (rnd() - 0.5) * 0.45);
     skull.add(st);
+  };
+  for (let i = 0; i < 28; i++) strand(Math.PI * (0.02 + rnd() * 0.96) + (rnd() - 0.5) * 0.2, 0.3 + rnd() * 0.42, 0.018 + rnd() * 0.034, rnd() * 0.06);   // the back
+  for (const sx of [-1, 1]) for (let i = 0; i < 7; i++) strand(-Math.PI / 2 + sx * (0.98 + rnd() * 0.6), 0.26 + rnd() * 0.4, 0.016 + rnd() * 0.026, 0.02, sx * 0.07);   // the sides, framing the face
+  for (const [a, len] of [[-1.95, 0.3], [-1.28, 0.17], [-1.1, 0.36], [-1.64, 0.075]]) strand(a, len, 0.008 + rnd() * 0.006, 0, (rnd() - 0.5) * 0.5);   // across the face: thin, stuck to it
+  for (let i = 0; i < 10; i++) {                                          // standing off the crown
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.05 + rnd() * 0.08, 0.007), hair), a = rnd() * 6.28;
+    st.position.set(Math.cos(a) * 0.055, HU - 0.005, Math.sin(a) * 0.06 + 0.012); st.rotation.set((rnd() - 0.5) * 1.5, 0, (rnd() - 0.5) * 1.5); skull.add(st);
   }
   return head;
 }
