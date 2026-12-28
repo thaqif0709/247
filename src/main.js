@@ -479,7 +479,15 @@ function takePhoto() {
   g.fire('photo', { pts, what: got.join(', ') });
 }
 g.photo = photo;
-function photoLine() { return photo.n ? `Photographs: ${photo.n} \u00b7 Evidence: ${photo.score} points` : ''; }
+// The night's rating, for two players: what the photographs would prove. Every delivery proven is
+// the middle of the scale; anything of her lifts it.
+function photoLine() {
+  if (!g.net?.on && !photo.n) return '';
+  const need = Math.max(1, PLACES.filter((p) => !p.end).length) * SHOT.DELIVERY, sc = photo.score;
+  const rating = sc <= 0 ? 'NO EVIDENCE' : sc < need ? 'CIRCUMSTANTIAL' : sc < need + SHOT.GHOST ? 'EVERY DROP ON FILE' : sc < need + SHOT.GHOST * 3 ? 'HARD TO EXPLAIN AWAY' : 'UNDENIABLE';
+  const tail = sc <= 0 ? 'Nobody will believe a word of it.' : sc < need ? 'Not every delivery was photographed.' : sc < need + SHOT.GHOST ? 'The round is proven. Nothing else is.' : sc < need + SHOT.GHOST * 3 ? 'There is someone in these photographs.' : 'She is in every frame that matters.';
+  return `Photographs: ${photo.n} \u00b7 Evidence: ${sc} points\nRating: ${rating}\n${tail}`;
+}
 
 function interact() {
   if (g.cut?.onUse) { g.cut.onUse(); return; }
