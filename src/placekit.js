@@ -144,7 +144,8 @@ export function apparition({ w = 0.9, h = 1.3, hands = 'down', tint = 0xffffff }
     g.fillStyle = '#d6d3c8'; g.beginPath(); g.ellipse(16.5, 18, 7.5, 11, 0, 0, Math.PI * 2); g.fill();   // her face
     g.fillStyle = '#a9a79c'; g.fillRect(9, 21, 2, 6); g.fillRect(22, 21, 2, 6);                          // hollow cheeks
     g.fillStyle = '#060606'; g.beginPath(); g.ellipse(13, 16, 3.2, 3, 0, 0, 6.3); g.ellipse(20.5, 16, 3.2, 3, 0, 0, 6.3); g.fill();   // sockets
-    g.fillStyle = '#ffffff'; g.fillRect(12, 15, 3, 3); g.fillRect(19, 15, 3, 3);                         // eyes, out of them
+    g.fillStyle = '#b3261c'; g.fillRect(11, 14, 5, 5); g.fillRect(18, 14, 5, 5);                         // bloodshot
+    g.fillStyle = '#f6e2d6'; g.fillRect(12, 15, 3, 3); g.fillRect(19, 15, 3, 3);                         // eyes, out of them
     g.fillStyle = '#000000'; g.fillRect(13, 16, 1, 1); g.fillRect(20, 15, 1, 1);
     g.fillStyle = '#8f8d83'; g.fillRect(16, 18, 1, 4);                                                  // nose
     g.fillStyle = '#3d0706'; g.fillRect(8, 24, 17, 7); g.fillRect(11, 31, 11, 12);                       // no jaw: red, down her throat and chest
@@ -253,9 +254,15 @@ function paintFace() {
 function paintEye() {
   const rnd = seeded(31);
   return texture(64, 32, (g, w, h) => {
-    g.fillStyle = '#ecead9'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(150,40,34,0.75)'; g.lineWidth = 0.7;
-    for (let i = 0; i < 16; i++) { const a = rnd() * 6.28; let x = 48 + Math.cos(a) * 15, y = 16 + Math.sin(a) * 14; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 3; k++) { x += (48 - x) * 0.25 + (rnd() - 0.5) * 3; y += (16 - y) * 0.25 + (rnd() - 0.5) * 3; g.lineTo(x, y); } g.stroke(); }
+    g.fillStyle = '#b3261c'; g.fillRect(0, 0, w, h);                                           // red right round, where it meets the socket
+    const wh = g.createRadialGradient(48, 16, 3, 48, 16, 15); wh.addColorStop(0, '#f3ead8'); wh.addColorStop(0.55, '#f0d9c8'); wh.addColorStop(1, 'rgba(200,60,44,0)');
+    g.fillStyle = wh; g.fillRect(28, 0, 40, h);
+    g.strokeStyle = 'rgba(176,22,16,0.95)';                                                     // the veins: thick at the edge, forking in to the iris
+    for (let i = 0; i < 26; i++) {
+      const a = rnd() * 6.28; let x = 48 + Math.cos(a) * 15, y = 16 + Math.sin(a) * 14;
+      for (let k = 0; k < 4; k++) { const nx = x + (48 - x) * 0.3 + (rnd() - 0.5) * 4, ny = y + (16 - y) * 0.3 + (rnd() - 0.5) * 4; g.lineWidth = 1.5 - k * 0.3; g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny; }
+    }
+    for (let i = 0; i < 5; i++) { g.fillStyle = 'rgba(150,14,10,0.85)'; g.beginPath(); g.arc(48 + (rnd() - 0.5) * 18, 16 + (rnd() - 0.5) * 16, 1 + rnd() * 1.6, 0, 6.3); g.fill(); }   // where some have burst
     g.fillStyle = '#0a0d0d'; g.beginPath(); g.arc(48, 16, 3.5, 0, 6.3); g.fill();
   });
 }
