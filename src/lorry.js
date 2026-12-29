@@ -298,8 +298,31 @@ export class Lorry {
     cargo.position.set(0, 2.6, 6.3);
     this.group.add(cargo);
     // Lower cab exterior, seen in the mirrors.
-    const cabBody = box(2.42, 1.6, 2.2, new THREE.MeshStandardMaterial({ color: 0x5c1f18, roughness: 0.6 }), 0, 1.0, -0.05);
-    this.group.add(cabBody);
+    // (In pieces, so that the driver's doorway is open down to the cab floor when the door is.)
+    const cabPaint = new THREE.MeshStandardMaterial({ color: 0x5c1f18, roughness: 0.6 });
+    const FLOOR = 1.3, SILL = 0.62;                            // the cab floor; how far in from the centre the doorway's well begins
+    this.group.add(box(2.42, FLOOR - 0.2, 2.2, cabPaint, 0, (FLOOR + 0.2) / 2, -0.05));
+    this.group.add(box(1.21 + SILL, 1.8 - FLOOR, 2.2, cabPaint, (SILL - 1.21) / 2, (1.8 + FLOOR) / 2, -0.05));
+    for (const z of [-1.1, 1.0]) this.group.add(box(1.21 - SILL, 1.8 - FLOOR, 0.1, cabPaint, (1.21 + SILL) / 2, (1.8 + FLOOR) / 2, z));
+    // What shows in that doorway from the ground: the floor and its mat, the seat on its base,
+    // the side of the dash, the grab handles, the inside of the door. (On foot only.)
+    {
+      const m = (color, rough = 0.9) => new THREE.MeshStandardMaterial({ color, roughness: rough });
+      const trim = m(0x24262a), deep = m(0x101113), cloth = m(0x1b1c20), mat = m(0x4a1512, 1), bar = m(0x0c0c0d, 0.5);
+      const well = new THREE.Group();
+      well.add(box(1.2 - SILL, 0.02, 2.0, deep, (1.2 + SILL) / 2, FLOOR + 0.01, -0.05));              // floor
+      well.add(box(0.46, 0.012, 1.0, mat, 0.93, FLOOR + 0.026, -0.3));                                // the mat
+      well.add(box(0.02, 1.8 - FLOOR, 2.0, deep, SILL + 0.012, (1.8 + FLOOR) / 2, -0.05));            // the side of the well
+      well.add(box(1.2 - SILL, 0.5, 0.3, trim, (1.2 + SILL) / 2, FLOOR + 0.25, -0.95));               // under the dash: the kick panel
+      well.add(box(0.03, 0.5, 0.75, trim, 1.17, 1.67, -0.85));                                        // the end of the dash
+      well.add(box(0.5, 0.32, 0.5, deep, 0.62, 1.5, 0.22), box(0.56, 0.13, 0.56, cloth, 0.6, 1.72, 0.2));   // seat base, cushion
+      const back = box(0.54, 0.78, 0.12, cloth, 0.6, 2.14, 0.52); back.rotation.x = 0.12; well.add(back);
+      well.add(box(0.26, 0.17, 0.09, cloth, 0.6, 2.62, 0.59));                                        // headrest
+      well.add(box(0.06, 0.06, 0.3, deep, 0.9, 1.84, 0.2));                                           // armrest
+      for (const z of [-1.0, 0.9]) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.75, 6), bar); h.position.set(1.15, 2.2, z); well.add(h); }   // grab handles
+      well.add(box(0.03, 0.04, 2.02, bar, 1.2, FLOOR + 0.02, -0.05));                                  // the sill's edge
+      this.group.add(onLayer(well, LAYER_OUTSIDE_ONLY));
+    }
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9 });
     for (const z of [-0.2, 8.5, 9.9]) for (const x of [-1.15, 1.15]) {
       const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 16).rotateZ(Math.PI / 2), wheelMat);
@@ -341,6 +364,20 @@ export class Lorry {
     door.add(onLayer(inside, LAYER_MAIN_ONLY));
     door.add(box(0.035, 1.75, 2.1, paint, 0.045, 1.225, 1.05));       // outer skin
     door.add(box(0.03, 0.04, 0.16, plastic, 0.075, 1.75, 1.85));      // outside handle
+    // From outside: the window's frame and its glass, dark, so the door is a whole door and the
+    // cab cannot be seen straight through. (On foot only: from his seat the window is clear.)
+    const glassOut = new THREE.MeshStandardMaterial({ color: 0x0a1114, roughness: 0.15, metalness: 0.5, transparent: true, opacity: 0.86 });
+    const outside = new THREE.Group();
+    outside.add(box(0.05, 0.87, 0.06, paint, 0.045, 2.535, 0.03), box(0.05, 0.87, 0.06, paint, 0.045, 2.535, 2.07), box(0.05, 0.05, 2.1, paint, 0.045, 2.945, 1.05));
+    outside.add(box(0.012, 0.82, 1.98, glassOut, 0.045, 2.51, 1.05));
+    outside.add(box(0.03, 0.95, 2.06, new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.85 }), 0, 0.83, 1.05));   // the inside of the door, below the trim
+    outside.add(box(0.05, 0.12, 0.5, plastic, -0.04, 1.2, 1.0));                                                             // its pocket
+    door.add(onLayer(outside, LAYER_OUTSIDE_ONLY));
+    // The passenger's side: the same, fixed.
+    const near = new THREE.Group();
+    near.add(box(0.05, 0.87, 0.06, paint, -1.245, 2.535, -1.07), box(0.05, 0.87, 0.06, paint, -1.245, 2.535, 0.97), box(0.05, 0.05, 2.1, paint, -1.245, 2.945, -0.05));
+    near.add(box(0.035, 0.32, 2.1, paint, -1.245, 1.94, -0.05), box(0.012, 0.82, 1.98, glassOut, -1.245, 2.51, -0.05));
+    this.group.add(onLayer(near, LAYER_OUTSIDE_ONLY));
     this.group.add(door);
     // Steps up to the cab.
     const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.7, metalness: 0.3 });
